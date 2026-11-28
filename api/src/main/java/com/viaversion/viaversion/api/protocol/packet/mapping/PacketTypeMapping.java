@@ -29,17 +29,19 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 
 final class PacketTypeMapping implements PacketMapping {
     private final PacketType mappedPacketType;
+    private final int mappedPacketId; // Arch: packet types are enums, their id never changes
     private PacketHandler handler;
 
     PacketTypeMapping(@Nullable PacketType mappedPacketType, @Nullable PacketHandler handler) {
         this.mappedPacketType = mappedPacketType;
+        this.mappedPacketId = mappedPacketType != null ? mappedPacketType.getId() : -1;
         this.handler = handler;
     }
 
     @Override
     public void applyType(PacketWrapper wrapper) {
         if (mappedPacketType != null) {
-            wrapper.setPacketType(mappedPacketType);
+            wrapper.setPacketType(mappedPacketType, mappedPacketId);
         }
     }
 
