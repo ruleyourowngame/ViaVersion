@@ -27,6 +27,7 @@ import com.viaversion.viaversion.api.minecraft.Environment;
 import com.viaversion.viaversion.api.minecraft.chunks.BaseChunk;
 import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
 import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
+import com.viaversion.viaversion.api.minecraft.chunks.ChunkSectionLight;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.util.ChunkUtil;
@@ -79,9 +80,23 @@ public class ChunkType1_8 extends Type<Chunk> {
         output.writeInt(chunk.getZ());
         output.writeBoolean(chunk.isFullChunk());
         output.writeShort(chunk.getBitmask());
-        final byte[] data = serialize(chunk);
-        Types.VAR_INT.writePrimitive(output, data.length);
-        output.writeBytes(data);
+
+        // Arch start - write the payload straight into the packet buffer. It used to go through a growing
+        // temporary buffer and a byte array copy. The size of the standard layout is known up front.
+        final int lengthIndex = output.writerIndex();
+        final int size = serializedSize(chunk);
+        Types.VAR_INT.writePrimitive(output, size);
+        final int dataIndex = output.writerIndex();
+        output.ensureWritable(size);
+        writeData(output, chunk);
+        if (output.writerIndex() - dataIndex != size) {
+            // A custom section light wrote another length than its array; prefix the length actually written
+            output.writerIndex(lengthIndex);
+            final byte[] data = serialize(chunk);
+            Types.VAR_INT.writePrimitive(output, data.length);
+            output.writeBytes(data);
+        }
+        // Arch end
     }
 
     // Used for normal and bulk chunks
@@ -133,8 +148,51 @@ public class ChunkType1_8 extends Type<Chunk> {
 
     // Used for normal and bulk chunks
     public static byte[] serialize(final Chunk chunk) {
-        final ByteBuf output = Unpooled.buffer();
+        final ByteBuf output = Unpooled.buffer(serializedSize(chunk)); // Arch: presized
+        try {
+            writeData(output, chunk);
+            final byte[] data = new byte[output.readableBytes()];
+            output.readBytes(data);
+            return data;
+        } finally {
+            output.release();
+        }
+    }
 
+    // Arch start
+    /**
+     * Returns the number of bytes {@link #serialize(Chunk)} produces for the chunk with Via's section and light
+     * implementations: 4096 little-endian block shorts per sent section, then its light arrays, then the biomes.
+     */
+    static int serializedSize(final Chunk chunk) {
+        final ChunkSection[] sections = chunk.getSections();
+        final int bitmask = chunk.getBitmask();
+        int size = 0;
+        for (int i = 0; i < sections.length; i++) {
+            if ((bitmask & 1 << i) == 0) continue;
+            size += ChunkSection.SIZE * Short.BYTES;
+            final ChunkSection section = sections[i];
+            final ChunkSectionLight light = section != null ? section.getLight() : null;
+            if (light == null) continue; // Fails when written, as before
+
+            final byte[] blockLight = light.getBlockLight();
+            if (blockLight != null) size += blockLight.length;
+            if (light.hasSkyLight()) {
+                final byte[] skyLight = light.getSkyLight();
+                if (skyLight != null) size += skyLight.length;
+            }
+        }
+        if (chunk.isFullChunk() && chunk.getBiomeData() != null) {
+            size += chunk.getBiomeData().length;
+        }
+        return size;
+    }
+
+    /**
+     * Writes the chunk payload, without length prefix, exactly as {@link #serialize(Chunk)} returns it.
+     */
+    static void writeData(final ByteBuf output, final Chunk chunk) {
+        // Arch end
         // Write blocks
         for (int i = 0; i < chunk.getSections().length; i++) {
             if ((chunk.getBitmask() & 1 << i) == 0) continue;
@@ -160,11 +218,6 @@ public class ChunkType1_8 extends Type<Chunk> {
                 output.writeByte((byte) biome);
             }
         }
-        final byte[] data = new byte[output.readableBytes()];
-        output.readBytes(data);
-        output.release();
-
-        return data;
     }
 
 }
