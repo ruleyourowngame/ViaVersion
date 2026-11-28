@@ -514,6 +514,15 @@ public class UserConnectionImpl implements UserConnection {
             }
         }
 
+        // Arch start - most packets are read to the end. Copying their empty remainder still had pooled
+        // direct buffers allocate a NIO view per packet; with nothing unread, just write over the head.
+        if (remainingBytes == 0) {
+            buf.setIndex(0, 0);
+            wrapper.writeProcessedValues(buf);
+            return;
+        }
+        // Arch end
+
         // Instead of allocating a possible unnecessarily large buffer to write the wrapper contents to,
         // only allocate the remaining bytes and write the rest to the original buf's head directly.
         final ByteBuf remainingBuf = buf.alloc().buffer(remainingBytes, remainingBytes);

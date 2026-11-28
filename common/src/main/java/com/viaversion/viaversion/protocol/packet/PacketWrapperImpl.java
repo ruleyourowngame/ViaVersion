@@ -588,6 +588,17 @@ public class PacketWrapperImpl implements PacketWrapper {
     }
 
     @Override
+    public void setPacketType(@Nullable PacketType packetType, int id) {
+        // Arch: every protocol step sets the mapped type, and getId() is a megamorphic call on a cold enum
+        if (getClass() != PacketWrapperImpl.class) {
+            setPacketType(packetType); // Keep subclass overrides in the loop
+            return;
+        }
+        this.packetType = packetType;
+        this.id = id;
+    }
+
+    @Override
     public int getId() {
         return id;
     }

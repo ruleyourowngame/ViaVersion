@@ -41,6 +41,7 @@ public enum EntityDataTypes1_9 implements EntityDataType {
     OPTIONAL_UUID(Types.OPTIONAL_UUID),
     OPTIONAL_BLOCK_STATE(Types.VAR_INT);
 
+    private static final EntityDataTypes1_9[] VALUES = values(); // Arch: values() copies the array on every call
     private final Type<?> type;
 
     EntityDataTypes1_9(Type<?> type) {
@@ -48,7 +49,7 @@ public enum EntityDataTypes1_9 implements EntityDataType {
     }
 
     public static EntityDataTypes1_9 byId(int id) {
-        return values()[id];
+        return VALUES[id];
     }
 
     @Override

@@ -88,6 +88,26 @@ tasks.register<JavaExec>("benchmarkItemHashing") {
     mainClass.set("com.viaversion.viaversion.common.hash.ItemHashAllocationBenchmark")
 }
 
+tasks.register<JavaExec>("benchmarkModernTranslation") {
+    group = "verification"
+    description = "Measures entity data, 1.8 chunk, packet buffer and packet type allocation on modern-to-old translation"
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.viaversion.viaversion.common.protocol.ModernTranslationAllocationBenchmark")
+    val version = providers.gradleProperty("benchmarkJavaVersion").getOrElse("25").toInt()
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(org.gradle.jvm.toolchain.JavaLanguageVersion.of(version))
+    })
+    if (version >= 25) jvmArgs("-XX:+UseCompactObjectHeaders", "--sun-misc-unsafe-memory-access=allow")
+    // Extra JVM arguments separated by spaces, e.g. a CompileCommand modelling a call production does not inline
+    providers.gradleProperty("benchmarkJvmArgs").orNull?.let { jvmArgs(it.split(" ")) }
+    // Comma-separated production class directories of a baseline build, put ahead of this build's classes
+    val baseline = providers.gradleProperty("modernBaselineClasses")
+    if (baseline.isPresent) {
+        classpath = files(baseline.get().split(",")) + classpath
+    }
+}
+
 tasks.named<Jar>("sourcesJar") {
     from(project(":viaversion-api").sourceSets.main.get().allSource)
 }

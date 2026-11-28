@@ -19,6 +19,7 @@ package com.viaversion.viaversion.util;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
@@ -49,6 +50,29 @@ final class ConversionCache<K, V> {
             return value;
         }
 
+        value = previous.get(key);
+        if (value == null) {
+            value = compute.apply(key);
+            if (value == null) {
+                return null;
+            }
+        }
+
+        put(key, value);
+        return value;
+    }
+
+    /**
+     * Like {@link #get(Object, Function)} for a reusable probe key: only {@code stable}'s copy of it is stored,
+     * and it is made before {@code compute} runs.
+     */
+    @Nullable V get(final K probe, final UnaryOperator<K> stable, final Function<K, @Nullable V> compute) {
+        V value = current.get(probe);
+        if (value != null) {
+            return value;
+        }
+
+        final K key = stable.apply(probe);
         value = previous.get(key);
         if (value == null) {
             value = compute.apply(key);

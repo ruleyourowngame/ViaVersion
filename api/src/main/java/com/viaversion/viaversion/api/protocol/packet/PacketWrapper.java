@@ -414,6 +414,17 @@ public interface PacketWrapper {
     void setPacketType(@Nullable PacketType packetType);
 
     /**
+     * Sets the packet type like {@link #setPacketType(PacketType)}, for a caller that already holds its id.
+     * Packet mappings use this to skip asking the packet type for its id on every packet.
+     *
+     * @param packetType packet type
+     * @param id         {@code packetType.getId()}, or -1 if the packet type is null
+     */
+    default void setPacketType(@Nullable PacketType packetType, int id) {
+        setPacketType(packetType);
+    }
+
+    /**
      * Returns the raw packet id.
      *
      * @return raw packet id

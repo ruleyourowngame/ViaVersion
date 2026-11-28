@@ -64,6 +64,10 @@ public final class ComponentUtil {
     // ViaBackwards turns every entity custom name sent to a 1.12 client back into legacy text.
     private static final ConversionCache<String, String> JSON_STRING_TO_LEGACY = new ConversionCache<>(CACHE_CAPACITY);
     private static final ConversionCache<String, String> JSON_TO_LEGACY = new ConversionCache<>(CACHE_CAPACITY);
+    // ViaBackwards turns every entity name, team, objective and title sent to a pre-1.20.3 client back into JSON,
+    // and item names and lore going to pre-1.20.5 clients become JSON strings.
+    private static final ConversionCache<TagCacheKey, JsonElement> TAG_TO_JSON = new ConversionCache<>(CACHE_CAPACITY);
+    private static final ConversionCache<TagCacheKey, String> TAG_TO_JSON_STRING = new ConversionCache<>(CACHE_CAPACITY);
 
     private record VersionedInput(String input, SerializerVersion from, SerializerVersion to) {
     }
@@ -150,8 +154,14 @@ public final class ComponentUtil {
 
     public static @Nullable JsonElement tagToJson(@Nullable final Tag tag) {
         try {
-            final TextComponent component = SerializerVersion.V1_20_3.toComponent(tag);
-            return component != null ? SerializerVersion.V1_19_4.toJson(component) : null;
+            // Arch start
+            final TagCacheKey key = tag != null && ConversionCache.ENABLED ? TagCacheKey.probe(tag) : null;
+            if (key != null) {
+                final JsonElement json = TAG_TO_JSON.get(key, TagCacheKey::copy, ignored -> tagToJsonUncached(tag));
+                return json != null ? json.deepCopy() : null;
+            }
+            return tagToJsonUncached(tag);
+            // Arch end
         } catch (final Exception e) {
             if (Via.getConfig().logTextComponentConversionErrors()) {
                 Via.getPlatform().getLogger().log(Level.SEVERE, "Error converting tag: " + StringUtil.forLogging(tag), e);
@@ -159,6 +169,13 @@ public final class ComponentUtil {
             return plainToJson("<error>");
         }
     }
+
+    // Arch start
+    private static @Nullable JsonElement tagToJsonUncached(@Nullable final Tag tag) {
+        final TextComponent component = SerializerVersion.V1_20_3.toComponent(tag);
+        return component != null ? SerializerVersion.V1_19_4.toJson(component) : null;
+    }
+    // Arch end
 
     public static @Nullable Tag jsonToTag(@Nullable final JsonElement element) {
         if (element == null || element.isJsonNull()) {
@@ -208,8 +225,13 @@ public final class ComponentUtil {
 
     public static @Nullable String tagToJsonString(@Nullable final Tag tag) {
         try {
-            final TextComponent component = SerializerVersion.V1_20_5.toComponent(tag);
-            return component != null ? SerializerVersion.V1_20_3.toString(component) : null;
+            // Arch start
+            final TagCacheKey key = tag != null && ConversionCache.ENABLED ? TagCacheKey.probe(tag) : null;
+            if (key != null) {
+                return TAG_TO_JSON_STRING.get(key, TagCacheKey::copy, ignored -> tagToJsonStringUncached(tag));
+            }
+            return tagToJsonStringUncached(tag);
+            // Arch end
         } catch (final Exception e) {
             if (Via.getConfig().logTextComponentConversionErrors()) {
                 Via.getPlatform().getLogger().log(Level.SEVERE, "Error converting tag: " + StringUtil.forLogging(tag), e);
@@ -217,6 +239,13 @@ public final class ComponentUtil {
             return plainToJson("<error>").toString();
         }
     }
+
+    // Arch start
+    private static @Nullable String tagToJsonStringUncached(@Nullable final Tag tag) {
+        final TextComponent component = SerializerVersion.V1_20_5.toComponent(tag);
+        return component != null ? SerializerVersion.V1_20_3.toString(component) : null;
+    }
+    // Arch end
 
     public static @Nullable Tag jsonStringToTag(@Nullable final String json) {
         return jsonStringToTag(json, SerializerVersion.V1_20_3, SerializerVersion.V1_20_5);

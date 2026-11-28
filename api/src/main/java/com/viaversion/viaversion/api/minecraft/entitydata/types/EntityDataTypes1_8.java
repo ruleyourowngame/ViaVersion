@@ -36,6 +36,7 @@ public enum EntityDataTypes1_8 implements EntityDataType {
     BLOCK_POSITION(Types.VECTOR),
     ROTATIONS(Types.ROTATIONS);
 
+    private static final EntityDataTypes1_8[] VALUES = values(); // Arch: values() copies the array on every call
     private final Type<?> type;
 
     EntityDataTypes1_8(Type<?> type) {
@@ -43,7 +44,7 @@ public enum EntityDataTypes1_8 implements EntityDataType {
     }
 
     public static EntityDataTypes1_8 byId(int id) {
-        return values()[id];
+        return VALUES[id];
     }
 
     @Override

@@ -47,7 +47,6 @@ import com.viaversion.viaversion.data.entity.DimensionDataImpl;
 import com.viaversion.viaversion.rewriter.entitydata.EntityDataFilter;
 import com.viaversion.viaversion.rewriter.entitydata.EntityDataHandler;
 import com.viaversion.viaversion.rewriter.entitydata.EntityDataHandlerEvent;
-import com.viaversion.viaversion.rewriter.entitydata.EntityDataHandlerEventImpl;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.TagUtil;
 import java.util.ArrayList;
@@ -123,48 +122,59 @@ public abstract class EntityRewriter<C extends ClientboundPacketType, T extends 
         final TrackedEntity entity = tracker(connection).entity(entityId);
         final EntityType type = entity != null ? entity.entityType() : null;
 
-        // Iterate over indexed list to allow for removal and addition of elements, decrease current index and size if an element is removed
-        int size = dataList.size();
-        for (int i = 0; i < size; i++) {
-            final EntityData entityData = dataList.get(i);
-            EntityDataHandlerEvent event = null;
-            for (final EntityDataFilter filter : entityDataFilters) {
-                if (!filter.isFiltered(type, entityData)) {
-                    continue;
-                }
-                final EntityDataHandler handler = filter.handler();
-                final boolean cancelEntry;
-                try {
-                    if (handler instanceof EntityDataHandler.Direct direct) {
-                        cancelEntry = direct.handleData(connection, entity != null ? entity.entityType() : null, entityData);
-                    } else {
-                        if (event == null) {
-                            // Instantiate lazily; custom callbacks share an event only within this entry.
-                            event = new EntityDataHandlerEventImpl(connection, entity, entityId, entityData, dataList);
-                        }
-                        handler.handle(event, entityData);
-                        cancelEntry = false;
+        // Arch: ordinary callbacks share one event per thread, pointed at each entry in turn
+        ReusableEntityDataHandlerEvent sharedEvent = null;
+        try {
+            // Iterate over indexed list to allow for removal and addition of elements, decrease current index and size if an element is removed
+            int size = dataList.size();
+            for (int i = 0; i < size; i++) {
+                final EntityData entityData = dataList.get(i);
+                EntityDataHandlerEvent event = null;
+                for (final EntityDataFilter filter : entityDataFilters) {
+                    if (!filter.isFiltered(type, entityData)) {
+                        continue;
                     }
-                } catch (final Exception e) {
-                    logException(e, type, dataList, entityData);
-                    dataList.remove(i--);
-                    size--;
-                    break;
+                    final EntityDataHandler handler = filter.handler();
+                    final boolean cancelEntry;
+                    try {
+                        if (handler instanceof EntityDataHandler.Direct direct) {
+                            cancelEntry = direct.handleData(connection, entity != null ? entity.entityType() : null, entityData);
+                        } else {
+                            if (event == null) {
+                                // Point the event at this entry lazily; custom callbacks share an event only within this entry.
+                                if (sharedEvent == null) {
+                                    sharedEvent = ReusableEntityDataHandlerEvent.acquire(connection, entity, entityId, dataList);
+                                }
+                                event = sharedEvent.entry(entityData);
+                            }
+                            handler.handle(event, entityData);
+                            cancelEntry = false;
+                        }
+                    } catch (final Exception e) {
+                        logException(e, type, dataList, entityData);
+                        dataList.remove(i--);
+                        size--;
+                        break;
+                    }
+
+                    if (cancelEntry || event != null && event.cancelled()) {
+                        // A direct handler's cancellation also marks the entry's event, as before.
+                        if (event != null) event.cancel();
+                        // Remove entity data, and break current filter loop
+                        dataList.remove(i--);
+                        size--;
+                        break;
+                    }
                 }
 
-                if (cancelEntry || event != null && event.cancelled()) {
-                    // A preceding custom callback may retain its event and observe cancellation.
-                    if (event != null) event.cancel();
-                    // Remove entity data, and break current filter loop
-                    dataList.remove(i--);
-                    size--;
-                    break;
+                if (event != null && event.hasExtraData()) {
+                    // Finally, add newly created entity data
+                    dataList.addAll(event.extraData());
                 }
             }
-
-            if (event != null && event.hasExtraData()) {
-                // Finally, add newly created entity data
-                dataList.addAll(event.extraData());
+        } finally {
+            if (sharedEvent != null) {
+                sharedEvent.release();
             }
         }
 

@@ -86,7 +86,7 @@ public class BulkChunkType1_8 extends Type<Chunk[]> {
         }
         // Write data
         for (Chunk chunk : chunks) {
-            output.writeBytes(ChunkType1_8.serialize(chunk));
+            ChunkType1_8.writeData(output, chunk); // Arch: no intermediate array
         }
     }
 

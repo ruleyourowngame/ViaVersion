@@ -406,15 +406,16 @@ public record EntityDataFilter(@Nullable EntityType type, boolean filterFamily,
         }
 
         private int mappedTypeId(int typeId) {
+            // Arch: indexed loops; the IntList iterators were allocated per entity data entry
             // Starts with the highest removed
-            for (final int removedTypeId : removedTypeIds) {
-                if (typeId > removedTypeId) {
+            for (int i = 0, size = removedTypeIds.size(); i < size; i++) {
+                if (typeId > removedTypeIds.getInt(i)) {
                     typeId--;
                 }
             }
             // Starts with the first added
-            for (final int addedTypeId : addedTypeIds) {
-                if (typeId >= addedTypeId) {
+            for (int i = 0, size = addedTypeIds.size(); i < size; i++) {
+                if (typeId >= addedTypeIds.getInt(i)) {
                     typeId++;
                 }
             }
