@@ -55,6 +55,8 @@ final class EntityDataDirectFixture extends EntityRewriter<ClientboundPacketType
         super.registerFilter(filter);
     }
 
+    List<EntityDataFilter> filters() { return entityDataFilters; }
+
     @Override public EntityType typeFromId(int id) { return null; }
     @Override @SuppressWarnings("unchecked")
     public <E extends EntityTracker> E tracker(UserConnection connection) { return (E) entities; }

@@ -49,26 +49,29 @@ class EntityDataDirectTest extends PlatformTestBase {
     }
 
     @Test
-    void cancellationUpdatesRetainedCustomEventAndPreservesExtraData() {
+    void customEventIsReusedPerEntryAndPreservesExtraData() {
         final EntityDataDirectFixture rewriter = new EntityDataDirectFixture(false);
         final List<EntityDataHandlerEvent> saved = new ArrayList<>();
+        final List<String> seen = new ArrayList<>();
         rewriter.filter().handler((event, data) -> {
             saved.add(event);
+            // Each entry starts out as a new event would
+            seen.add(event.entityId() + ":" + event.data().id() + ":" + (event.data() == data) + ":" + event.cancelled() + ":" + event.hasExtraData());
             if (data.id() == 1) event.createExtraData(new EntityData(99, EntityDataTypes1_9.VAR_INT, 99));
         });
         rewriter.filter().handlerDirect((user, type, data) -> data.id() == 1);
         final List<EntityData> entries = EntityDataDirectFixture.entries(3);
         rewriter.handleEntityData(7, entries, null);
         assertEquals(List.of(0, 2, 99), entries.stream().map(EntityData::id).toList());
-        assertEquals(3, saved.size()); // Extra entries must not be processed during this pass.
-        assertNotSame(saved.get(0), saved.get(1));
-        assertNotSame(saved.get(1), saved.get(2));
+        assertEquals(List.of("7:0:true:false:false", "7:1:true:false:false", "7:2:true:false:false"), seen); // Extra entries must not be processed during this pass.
+        assertSame(saved.get(0), saved.get(1));
+        assertSame(saved.get(1), saved.get(2));
+        // Released: it keeps nothing reachable
+        assertNull(saved.get(0).data());
         assertFalse(saved.get(0).cancelled());
-        assertTrue(saved.get(1).cancelled());
-        assertEquals(7, saved.get(1).entityId());
         rewriter.handleEntityData(8, EntityDataDirectFixture.entries(1), null);
-        assertEquals(1, saved.get(1).data().id());
-        assertTrue(saved.get(1).cancelled());
+        assertSame(saved.get(0), saved.get(3), "the thread's event is reused by the next list");
+        assertEquals("8:0:true:false:false", seen.get(3));
     }
 
     @Test
@@ -97,7 +100,6 @@ class EntityDataDirectTest extends PlatformTestBase {
         final List<EntityData> entries = EntityDataDirectFixture.entries(1);
         r.handleEntityData(1, entries, null);
         assertTrue(entries.isEmpty());
-        assertTrue(saved.get(0).cancelled());
     }
 
     @Test
@@ -160,14 +162,15 @@ class EntityDataDirectTest extends PlatformTestBase {
             final EntityDataDirectFixture direct = new EntityDataDirectFixture(false);
             final EntityDataDirectFixture legacy = new EntityDataDirectFixture(true);
             final int added = random.nextInt(8), removed = random.nextInt(8), cancelled = random.nextInt(8);
-            final List<List<EntityDataHandlerEvent>> saved = List.of(new ArrayList<>(), new ArrayList<>());
+            final List<List<String>> saved = List.of(new ArrayList<>(), new ArrayList<>());
             int which = 0;
             for (EntityDataDirectFixture r : List.of(direct, legacy)) {
-                final List<EntityDataHandlerEvent> events = saved.get(which++);
+                final List<String> events = saved.get(which++);
                 r.filter().mapDataType(id -> id == EntityDataTypes1_9.BYTE.typeId() ? null : EntityDataTypes1_9.VAR_INT);
                 r.filter().addIndex(added);
                 r.filter().handler((event, data) -> {
-                    events.add(event);
+                    // Events are only valid during the callback, so record what it sees
+                    events.add(event.cancelled() + " " + event.data());
                     if (data.id() % 4 == 0) event.createExtraData(new EntityData(50, EntityDataTypes1_9.VAR_INT, 50));
                 });
                 r.filter().removeIndex(removed);
@@ -181,11 +184,7 @@ class EntityDataDirectTest extends PlatformTestBase {
             direct.handleEntityData(1, a, null);
             legacy.handleEntityData(1, b, null);
             assertEquals(b, a);
-            assertEquals(saved.get(1).size(), saved.get(0).size());
-            for (int i = 0; i < saved.get(0).size(); i++) {
-                assertEquals(saved.get(1).get(i).cancelled(), saved.get(0).get(i).cancelled());
-                assertEquals(saved.get(1).get(i).data(), saved.get(0).get(i).data());
-            }
+            assertEquals(saved.get(1), saved.get(0));
         }
     }
 }
