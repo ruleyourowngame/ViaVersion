@@ -42,6 +42,7 @@ public enum EntityDataTypes1_12 implements EntityDataType {
     OPTIONAL_BLOCK_STATE(Types.VAR_INT),
     COMPOUND_TAG(Types.NAMED_COMPOUND_TAG);
 
+    private static final EntityDataTypes1_12[] VALUES = values(); // Arch: values() copies the array on every call
     private final Type<?> type;
 
     EntityDataTypes1_12(Type<?> type) {
@@ -49,7 +50,7 @@ public enum EntityDataTypes1_12 implements EntityDataType {
     }
 
     public static EntityDataTypes1_12 byId(int id) {
-        return values()[id];
+        return VALUES[id];
     }
 
     @Override
