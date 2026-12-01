@@ -83,6 +83,21 @@ public class UserConnectionImpl implements UserConnection {
     private State serverboundCapacityState;
     private boolean active = true;
     private boolean pendingDisconnect;
+    // Arch start - packets sent while a clientbound packet is rewritten on the event loop leave with its flush
+    /**
+     * Kill switch for {@link #inClientboundTransform}: -Dviaversion.deferFlushInClientboundTransform=false.
+     */
+    private static final boolean DEFER_FLUSH_IN_CLIENTBOUND_TRANSFORM =
+        Boolean.parseBoolean(System.getProperty("viaversion.deferFlushInClientboundTransform", "true"));
+    /**
+     * True while this connection's event loop is inside {@link #transformClientbound}. Protocols send
+     * extra packets from there (chunk bulks split for 1.9+, 1.13 block changes, 1.17 pings for
+     * transactions), each with its own writeAndFlush: one send() syscall apiece. The packet being
+     * rewritten is about to be flushed by whoever wrote it, so those packets are written without a
+     * flush and leave with it, in the same order. Only read on the event loop.
+     */
+    private boolean inClientboundTransform;
+    // Arch end
 
     /**
      * Creates a UserConnection. When it's a client-side connection, some method behaviors are modified.
@@ -272,6 +287,8 @@ public class UserConnectionImpl implements UserConnection {
             // Assume that decoder isn't wrapping
             context.fireChannelRead(packet);
             return channel.newSucceededFuture();
+        } else if (inClientboundTransform && channel.eventLoop().inEventLoop()) {
+            return context.write(packet); // Arch - flushed with the packet being rewritten
         } else {
             return context.writeAndFlush(packet);
         }
@@ -429,6 +446,23 @@ public class UserConnectionImpl implements UserConnection {
     }
 
     private void transform(ByteBuf buf, Direction direction, Function<Throwable, CodecException> cancelSupplier) throws InformativeException, CodecException {
+        // Arch start - see inClientboundTransform
+        if (direction != Direction.CLIENTBOUND || clientSide || !DEFER_FLUSH_IN_CLIENTBOUND_TRANSFORM
+            || channel == null || !channel.eventLoop().inEventLoop()) {
+            transform0(buf, direction, cancelSupplier);
+            return;
+        }
+        final boolean outer = inClientboundTransform;
+        inClientboundTransform = true;
+        try {
+            transform0(buf, direction, cancelSupplier);
+        } finally {
+            inClientboundTransform = outer;
+        }
+    }
+
+    private void transform0(ByteBuf buf, Direction direction, Function<Throwable, CodecException> cancelSupplier) throws InformativeException, CodecException {
+        // Arch end
         if (!buf.isReadable()) {
             return;
         }
