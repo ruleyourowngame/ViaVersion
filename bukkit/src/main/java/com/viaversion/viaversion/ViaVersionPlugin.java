@@ -35,8 +35,10 @@ import com.viaversion.viaversion.bukkit.platform.FoliaViaTask;
 import com.viaversion.viaversion.bukkit.platform.MicroServersSupport;
 import com.viaversion.viaversion.bukkit.platform.PaperViaInjector;
 import com.viaversion.viaversion.connection.ConnectionDetails;
+import com.viaversion.viaversion.connection.ForwardedClientVersion;
 import com.viaversion.viaversion.dump.PluginInfo;
 import com.viaversion.viaversion.util.GsonUtil;
+import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +48,7 @@ import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.block.Block;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -79,6 +82,8 @@ public class ViaVersionPlugin extends JavaPlugin implements ViaPlatform<Player> 
 
     @Override
     public void onLoad() {
+        final boolean bungeeForwarding = bungeeForwarding();
+        ForwardedClientVersion.setForwardingCheck(() -> bungeeForwarding);
         lateBind = !((BukkitViaInjector) Via.getManager().getInjector()).isBinded();
 
         if (!lateBind) {
@@ -86,6 +91,15 @@ public class ViaVersionPlugin extends JavaPlugin implements ViaPlatform<Player> 
             ((ViaManagerImpl) Via.getManager()).init();
         } else {
             getLogger().info("ViaVersion " + getDescription().getVersion() + " is now loaded. Waiting for boot (late-bind).");
+        }
+    }
+
+    private boolean bungeeForwarding() {
+        try {
+            // Read the loaded value: some forks' Server.Spigot#getConfig returns bukkit.yml
+            return Class.forName("org.spigotmc.SpigotConfig").getField("bungee").getBoolean(null);
+        } catch (final ReflectiveOperationException | LinkageError e) {
+            return YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord");
         }
     }
 

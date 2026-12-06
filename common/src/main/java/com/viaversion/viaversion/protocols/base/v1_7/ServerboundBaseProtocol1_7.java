@@ -27,6 +27,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.provider.PacketTypesProvider;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.connection.ForwardedClientVersion;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.ServerboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.packet.BaseClientboundPacket;
@@ -57,7 +58,8 @@ public class ServerboundBaseProtocol1_7 extends AbstractProtocol<BaseClientbound
         registerServerbound(ServerboundLoginPackets.HELLO, wrapper -> {
             final UserConnection user = wrapper.user();
             final ProtocolVersion protocol = user.getProtocolInfo().protocolVersion();
-            if (Via.getConfig().blockedProtocolVersions().contains(protocol)) {
+            // Behind a translating proxy the wire version is the server's; block on the player's real one
+            if (Via.getConfig().blockedProtocolVersions().contains(ForwardedClientVersion.apiVersion(user))) {
                 if (!user.getChannel().isOpen() || !user.shouldApplyBlockProtocol()) {
                     return;
                 }

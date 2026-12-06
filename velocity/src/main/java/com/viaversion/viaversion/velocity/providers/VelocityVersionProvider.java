@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.protocol.version.VersionProvider;
+import com.viaversion.viaversion.velocity.platform.VelocityViaConfig;
 import com.viaversion.viaversion.velocity.platform.VelocityViaInjector;
 import io.netty.channel.ChannelHandler;
 import java.lang.reflect.Method;
@@ -52,7 +53,13 @@ public class VelocityVersionProvider implements VersionProvider {
         //TODO use newly added Velocity netty event
         ChannelHandler mcHandler = user.getChannel().pipeline().get("handler");
         ServerConnection serverConnection = (ServerConnection) GET_ASSOCIATION.invoke(mcHandler);
-        return Via.proxyPlatform().protocolDetectorService().serverProtocolVersion(serverConnection.getServerInfo().getName());
+        String serverName = serverConnection.getServerInfo().getName();
+
+        // ArchMC: translate only for the servers pinned in arch-proxy-translation-servers. Every other backend gets
+        // the client's own protocol and translates itself, as it did before Via ran on the proxy.
+        VelocityViaConfig config = (VelocityViaConfig) Via.getConfig();
+        ProtocolVersion pinned = config.isArchProxyTranslation() ? config.archTranslatedServerProtocol(serverName) : null;
+        return pinned != null ? pinned : user.getProtocolInfo().protocolVersion();
     }
 
     private ProtocolVersion getFrontProtocol(UserConnection user) throws Exception {

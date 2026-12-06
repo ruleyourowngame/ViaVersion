@@ -20,17 +20,23 @@ package com.viaversion.viaversion.velocity.platform;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.configuration.AbstractViaConfig;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 public class VelocityViaConfig extends AbstractViaConfig {
     private int velocityPingInterval;
     private boolean velocityPingSave;
     private Map<String, Integer> velocityServerProtocols;
+    private boolean archProxyTranslation;
+    private List<Map.Entry<Pattern, ProtocolVersion>> archTranslatedServers = List.of();
 
     public VelocityViaConfig(File folder, Logger logger) {
         super(new File(folder, "config.yml"), logger);
@@ -42,6 +48,8 @@ public class VelocityViaConfig extends AbstractViaConfig {
         velocityPingInterval = getInt("velocity-ping-interval", 60);
         velocityPingSave = getBoolean("velocity-ping-save", true);
         velocityServerProtocols = get("velocity-servers", new HashMap<>());
+        archProxyTranslation = getBoolean("arch-proxy-translation", false);
+        archTranslatedServers = parseTranslatedServers(get("arch-proxy-translation-servers", new LinkedHashMap<>()));
     }
 
     @Override
@@ -82,6 +90,65 @@ public class VelocityViaConfig extends AbstractViaConfig {
         config.put("velocity-servers", servers);
     }
 
+    private List<Map.Entry<Pattern, ProtocolVersion>> parseTranslatedServers(final Map<?, ?> servers) {
+        final List<Map.Entry<Pattern, ProtocolVersion>> result = new ArrayList<>(servers.size());
+        for (final Map.Entry<?, ?> entry : servers.entrySet()) {
+            final ProtocolVersion version = parseTranslatedVersion(entry.getValue());
+            if (version == null || !version.isKnown()) {
+                logger.warning("Ignoring arch-proxy-translation-servers entry " + entry.getKey() + ": unknown version " + entry.getValue());
+                continue;
+            }
+            result.add(Map.entry(glob(String.valueOf(entry.getKey())), version));
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * A whole number is a protocol id; anything else is a version name. YAML reads an unquoted {@code 1.8} or
+     * {@code 26.3} as a double, which goes by its name too (quote names like "1.20" whose trailing zero matters).
+     */
+    static @Nullable ProtocolVersion parseTranslatedVersion(final Object value) {
+        if (value instanceof Integer || value instanceof Long) {
+            return ProtocolVersion.getProtocol(((Number) value).intValue());
+        }
+        return ProtocolVersion.getClosest(String.valueOf(value));
+    }
+
+    static Pattern glob(final String glob) {
+        final StringBuilder regex = new StringBuilder();
+        for (final String part : glob.split("\\*", -1)) {
+            if (!regex.isEmpty()) {
+                regex.append(".*");
+            }
+            regex.append(Pattern.quote(part));
+        }
+        return Pattern.compile(regex.toString());
+    }
+
+    /**
+     * Whether this proxy translates for the servers in {@code arch-proxy-translation-servers}. Off, every backend
+     * connection speaks the client's own protocol and the backend translates (the pre-proxy-translation setup).
+     *
+     * @return true if proxy translation is enabled
+     */
+    public boolean isArchProxyTranslation() {
+        return archProxyTranslation;
+    }
+
+    /**
+     * @param serverName a registered server's name
+     * @return the protocol the first matching {@code arch-proxy-translation-servers} pattern pins the server to,
+     * or null if no pattern matches (the client's own protocol is forwarded)
+     */
+    public @Nullable ProtocolVersion archTranslatedServerProtocol(final String serverName) {
+        for (final Map.Entry<Pattern, ProtocolVersion> entry : archTranslatedServers) {
+            if (entry.getKey().matcher(serverName).matches()) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
     @Override
     public List<String> getUnsupportedOptions() {
         return BUKKIT_ONLY_OPTIONS;
@@ -89,7 +156,7 @@ public class VelocityViaConfig extends AbstractViaConfig {
 
     @Override
     public Set<String> getSectionsWithModifiableKeys() {
-        return Set.of("velocity-servers");
+        return Set.of("velocity-servers", "arch-proxy-translation-servers");
     }
 
     /**

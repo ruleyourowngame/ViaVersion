@@ -20,6 +20,7 @@ package com.viaversion.viaversion.configuration;
 import com.google.gson.JsonElement;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.configuration.RateLimitConfig;
+import com.viaversion.viaversion.connection.ForwardedClientVersion;
 import com.viaversion.viaversion.api.configuration.ViaVersionConfig;
 import com.viaversion.viaversion.api.minecraft.WorldIdentifiers;
 import com.viaversion.viaversion.api.protocol.version.BlockedProtocolVersions;
@@ -105,6 +106,7 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     private boolean emulateNegativeJumpBoost;
     private boolean ignore1_20_5To1_21_4ClickItems;
     private boolean sendPlayerDetails;
+    private ForwardedClientVersion.Mode archForwardedClientVersion;
     private boolean sendServerDetails;
 
     public AbstractViaConfig(final File configFile, final Logger logger) {
@@ -184,6 +186,7 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
         emulateNegativeJumpBoost = getBoolean("emulate-negative-jump-boost", true);
         ignore1_20_5To1_21_4ClickItems = getBoolean("ignore-1_20_5-1_21_4-click-items", true);
         sendPlayerDetails = getBoolean("send-player-details", true);
+        archForwardedClientVersion = ForwardedClientVersion.Mode.parse(getString("arch-forwarded-client-version", "off"));
         sendServerDetails = getBoolean("send-server-details", true);
         packetTrackerConfig = loadRateLimitConfig(getSection("packet-limiter"), "%pps", 1);
         packetSizeTrackerConfig = loadRateLimitConfig(getSection("packet-size-limiter"), "%bps", 1024);
@@ -661,6 +664,13 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     @Override
     public boolean use1_8HitboxMargin() {
         return use1_8HitboxMargin;
+    }
+
+    /**
+     * @return how a backend treats the client version forwarded by the ArchMC proxy, see {@link ForwardedClientVersion}
+     */
+    public ForwardedClientVersion.Mode archForwardedClientVersion() {
+        return archForwardedClientVersion;
     }
 
     @Override

@@ -17,6 +17,8 @@
  */
 package com.viaversion.viaversion;
 
+import com.viaversion.viaversion.connection.ForwardedClientVersion;
+
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaAPI;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -49,7 +51,7 @@ public abstract class ViaAPIBase<T> implements ViaAPI<T> {
     @Override
     public ProtocolVersion getPlayerProtocolVersion(UUID uuid) {
         UserConnection connection = Via.getManager().getConnectionManager().getServerConnection(uuid);
-        return connection != null ? connection.getProtocolInfo().protocolVersion() : ProtocolVersion.unknown;
+        return ForwardedClientVersion.apiVersion(connection);
     }
 
     @Override
