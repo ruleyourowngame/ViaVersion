@@ -28,6 +28,8 @@ import com.viaversion.viaversion.protocols.v1_8to1_9.provider.BossBarProvider;
 import com.viaversion.viaversion.velocity.listeners.ConnectionDetailsListener;
 import com.viaversion.viaversion.velocity.listeners.UpdateListener;
 import com.viaversion.viaversion.velocity.providers.VelocityBossBarProvider;
+import com.viaversion.viaversion.protocols.v1_18_2to1_19.provider.AckSequenceProvider;
+import com.viaversion.viaversion.velocity.providers.VelocityAckSequenceProvider;
 import com.viaversion.viaversion.velocity.providers.VelocityVersionProvider;
 
 public class VelocityViaLoader implements ViaPlatformLoader {
@@ -45,6 +47,7 @@ public class VelocityViaLoader implements ViaPlatformLoader {
         }
 
         providers.use(VersionProvider.class, new VelocityVersionProvider());
+        providers.use(AckSequenceProvider.class, new VelocityAckSequenceProvider());
         // We probably don't need a EntityIdProvider because velocity sends a Join packet on server change
         // We don't need main hand patch because Join Game packet makes client send hand data again
 

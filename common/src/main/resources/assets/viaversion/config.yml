@@ -50,6 +50,11 @@ send-player-details: true
 # If enabled, ViaVersion will send the native server version to a player on connect via a plugin message.
 # See the wiki above for more info.
 send-server-details: true
+# ArchMC (backend servers): how to treat the client protocol the ArchMC proxy forwards in the legacy forwarding
+# profile property "arch_client_protocol". off: ignore it. compare: log when it differs from the version detected
+# here. trust: the API (getPlayerVersion/getPlayerProtocolVersion) reports the forwarded version, which is what
+# anticheats and plugins need once the proxy translates and every client reaches this server in its own protocol.
+arch-forwarded-client-version: off
 #----------------------------------------------------------#
 #                    VELOCITY OPTIONS                      #
 #----------------------------------------------------------#
@@ -71,6 +76,12 @@ velocity-ping-save: true
 # You can find protocol ids on https://minecraft.wiki/w/Protocol_version
 # It will fall back to the default option if none found.
 velocity-servers: {}
+#
+# ArchMC: translate on this proxy for the servers listed in arch-proxy-translation-servers (glob on the registered
+# server name -> that server's protocol, e.g. "legacy-fluid-*": 1.8). Unlisted servers, and every server while this
+# is false, get the client's own protocol and translate themselves. The stock velocity-servers detection is unused.
+arch-proxy-translation: false
+arch-proxy-translation-servers: {}
 #
 #----------------------------------------------------------#
 #                  GLOBAL PACKET LIMITER                   #

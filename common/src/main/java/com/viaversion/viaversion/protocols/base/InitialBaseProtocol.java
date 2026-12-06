@@ -17,6 +17,9 @@
  */
 package com.viaversion.viaversion.protocols.base;
 
+import com.viaversion.viaversion.configuration.AbstractViaConfig;
+import com.viaversion.viaversion.connection.ForwardedClientVersion;
+
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
@@ -63,7 +66,7 @@ public class InitialBaseProtocol extends AbstractProtocol<BaseClientboundPacket,
         // Setup protocol pipeline + track initial state
         registerServerbound(ServerboundHandshakePackets.CLIENT_INTENTION, wrapper -> {
             int protocolVersion = wrapper.passthrough(Types.VAR_INT);
-            wrapper.passthrough(Types.STRING); // Server Address
+            String address = wrapper.passthrough(Types.STRING); // Server Address
             wrapper.passthrough(Types.UNSIGNED_SHORT); // Server Port
             int state = wrapper.passthrough(Types.VAR_INT);
 
@@ -91,6 +94,12 @@ public class InitialBaseProtocol extends AbstractProtocol<BaseClientboundPacket,
             }
 
             info.setServerProtocolVersion(serverProtocol);
+
+            if (!wrapper.user().isClientSide() && !Via.getPlatform().isProxy()
+                && Via.getConfig() instanceof AbstractViaConfig config
+                && config.archForwardedClientVersion() != ForwardedClientVersion.Mode.OFF) {
+                ForwardedClientVersion.onHandshake(wrapper.user(), address, config.archForwardedClientVersion());
+            }
 
             ProtocolManager protocolManager = Via.getManager().getProtocolManager();
             List<ProtocolPathEntry> protocolPath = protocolManager.getProtocolPath(info.protocolVersion(), serverProtocol);
