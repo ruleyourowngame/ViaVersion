@@ -96,9 +96,9 @@ public class ViaVersionPlugin extends JavaPlugin implements ViaPlatform<Player> 
 
     private boolean bungeeForwarding() {
         try {
-            return getServer().spigot().getConfig().getBoolean("settings.bungeecord");
-        } catch (final Throwable e) {
-            // Forks without Server.Spigot#getConfig
+            // Read the loaded value: some forks' Server.Spigot#getConfig returns bukkit.yml
+            return Class.forName("org.spigotmc.SpigotConfig").getField("bungee").getBoolean(null);
+        } catch (final ReflectiveOperationException | LinkageError e) {
             return YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord");
         }
     }
