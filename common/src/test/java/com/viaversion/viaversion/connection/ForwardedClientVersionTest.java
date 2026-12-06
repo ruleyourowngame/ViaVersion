@@ -65,6 +65,19 @@ class ForwardedClientVersionTest extends PlatformTestBase {
     }
 
     @Test
+    void ignoresThePropertyWithoutProxyForwarding() {
+        try {
+            ForwardedClientVersion.setForwardingCheck(() -> false);
+            UserConnectionImpl user = new UserConnectionImpl(new EmbeddedChannel(new ChannelInboundHandlerAdapter()), false);
+            ForwardedClientVersion.onHandshake(user, PREFIX + "[{\"name\":\"arch_client_protocol\",\"value\":\"47\"}]",
+                ForwardedClientVersion.Mode.TRUST);
+            assertNull(user.get(ForwardedClientVersion.class));
+        } finally {
+            ForwardedClientVersion.setForwardingCheck(() -> true);
+        }
+    }
+
+    @Test
     void parsesModes() {
         assertEquals(ForwardedClientVersion.Mode.TRUST, ForwardedClientVersion.Mode.parse(" Trust "));
         assertEquals(ForwardedClientVersion.Mode.OFF, ForwardedClientVersion.Mode.parse(null));

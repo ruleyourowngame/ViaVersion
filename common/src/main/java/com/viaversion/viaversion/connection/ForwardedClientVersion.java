@@ -27,6 +27,8 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -76,6 +78,19 @@ public record ForwardedClientVersion(ProtocolVersion protocolVersion) implements
         }
     }
 
+    private static volatile BooleanSupplier forwardingEnabled = () -> true;
+    private static final AtomicBoolean warnedForwardingOff = new AtomicBoolean();
+
+    /**
+     * Platforms tell whether the server takes BungeeCord forwarding, the only case where the address comes from a
+     * trusted proxy. Defaults to true.
+     *
+     * @param check whether forwarding is on, read per handshake
+     */
+    public static void setForwardingCheck(final BooleanSupplier check) {
+        forwardingEnabled = check;
+    }
+
     /**
      * Reads the forwarded version from a handshake address and stores it on the connection. Runs on the
      * connection's event loop for each server-side handshake when the mode is not {@link Mode#OFF}.
@@ -87,6 +102,14 @@ public record ForwardedClientVersion(ProtocolVersion protocolVersion) implements
     public static void onHandshake(final UserConnection user, final String address, final Mode mode) {
         final int forwarded = parse(address);
         if (forwarded <= 0) {
+            return;
+        }
+        if (!forwardingEnabled.getAsBoolean()) {
+            // Without proxy forwarding anyone can put the property in the address
+            if (warnedForwardingOff.compareAndSet(false, true)) {
+                Via.getPlatform().getLogger().warning("arch-forwarded-client-version is on, but this server does not take"
+                    + " BungeeCord forwarding; forwarded client versions are ignored");
+            }
             return;
         }
 

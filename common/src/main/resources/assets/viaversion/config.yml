@@ -53,7 +53,8 @@ send-server-details: true
 # ArchMC (backend servers): how to treat the client protocol the ArchMC proxy forwards in the legacy forwarding
 # profile property "arch_client_protocol". off: ignore it. compare: log when it differs from the version detected
 # here. trust: the API (getPlayerVersion/getPlayerProtocolVersion) reports the forwarded version, which is what
-# anticheats and plugins need once the proxy translates and every client reaches this server in its own protocol.
+# anticheats and plugins need once the proxy translates and every client reaches this server in the server's protocol.
+# trust also applies block-versions to it. Only read when settings.bungeecord is on in spigot.yml.
 arch-forwarded-client-version: off
 #----------------------------------------------------------#
 #                    VELOCITY OPTIONS                      #
