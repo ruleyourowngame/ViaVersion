@@ -6,3 +6,11 @@ dependencies {
     }
     annotationProcessor(libs.velocity)
 }
+
+dependencies {
+    testImplementation(rootProject.libs.bundles.junit)
+    testImplementation(projects.viaversionCommon)
+    testImplementation(rootProject.libs.guava)
+    testImplementation(rootProject.libs.velocity)
+    testRuntimeOnly(rootProject.libs.platformLauncher)
+}

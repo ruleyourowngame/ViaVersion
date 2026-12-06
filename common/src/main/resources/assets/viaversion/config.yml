@@ -78,7 +78,7 @@ velocity-ping-save: true
 velocity-servers: {}
 #
 # ArchMC: translate on this proxy for the servers listed in arch-proxy-translation-servers (glob on the registered
-# server name -> that server's protocol, e.g. "legacy-fluid-*": 1.8). Unlisted servers, and every server while this
+# server name -> that server's version name or protocol id, e.g. "legacy-fluid-*": "1.8"). Unlisted servers, and every server while this
 # is false, get the client's own protocol and translate themselves. The stock velocity-servers detection is unused.
 arch-proxy-translation: false
 arch-proxy-translation-servers: {}

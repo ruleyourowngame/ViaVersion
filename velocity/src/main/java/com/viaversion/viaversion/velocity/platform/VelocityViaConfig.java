@@ -93,12 +93,7 @@ public class VelocityViaConfig extends AbstractViaConfig {
     private List<Map.Entry<Pattern, ProtocolVersion>> parseTranslatedServers(final Map<?, ?> servers) {
         final List<Map.Entry<Pattern, ProtocolVersion>> result = new ArrayList<>(servers.size());
         for (final Map.Entry<?, ?> entry : servers.entrySet()) {
-            final ProtocolVersion version;
-            if (entry.getValue() instanceof Number number) {
-                version = ProtocolVersion.getProtocol(number.intValue());
-            } else {
-                version = ProtocolVersion.getClosest(String.valueOf(entry.getValue()));
-            }
+            final ProtocolVersion version = parseTranslatedVersion(entry.getValue());
             if (version == null || !version.isKnown()) {
                 logger.warning("Ignoring arch-proxy-translation-servers entry " + entry.getKey() + ": unknown version " + entry.getValue());
                 continue;
@@ -108,7 +103,18 @@ public class VelocityViaConfig extends AbstractViaConfig {
         return List.copyOf(result);
     }
 
-    private static Pattern glob(final String glob) {
+    /**
+     * A whole number is a protocol id; anything else is a version name. YAML reads an unquoted {@code 1.8} or
+     * {@code 26.3} as a double, which goes by its name too (quote names like "1.20" whose trailing zero matters).
+     */
+    static @Nullable ProtocolVersion parseTranslatedVersion(final Object value) {
+        if (value instanceof Integer || value instanceof Long) {
+            return ProtocolVersion.getProtocol(((Number) value).intValue());
+        }
+        return ProtocolVersion.getClosest(String.valueOf(value));
+    }
+
+    static Pattern glob(final String glob) {
         final StringBuilder regex = new StringBuilder();
         for (final String part : glob.split("\\*", -1)) {
             if (!regex.isEmpty()) {
