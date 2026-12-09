@@ -170,4 +170,13 @@ class EaglerModernTextTest extends PlatformTestBase {
         assertTrue(style.get("bold").getAsBoolean());
         assertNull(style.get("text"));
     }
+
+    @Test
+    void cutLegacyDropsBrokenSequences() {
+        final String hex = "§x§1§2§3§4§5§6";
+        assertEquals("ab", EaglerModernText.cutLegacy("ab" + hex + "cd", 10));
+        assertEquals("ab" + hex + "c", EaglerModernText.cutLegacy("ab" + hex + "cd", 17));
+        assertEquals("ab", EaglerModernText.cutLegacy("ab§cd", 3));
+        assertEquals("short", EaglerModernText.cutLegacy("short", 16));
+    }
 }

@@ -73,8 +73,21 @@ class EaglerModernHooksTest extends PlatformTestBase {
         assertEquals("§x§5§5§f§f§a§aLobby", withPacket(capable, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(JsonParser.parseString(json))));
         final String stockLegacy = ComponentUtil.jsonToLegacy(json);
         assertEquals(stockLegacy, withPacket(stock, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(json)));
-        // Team text goes through ViaBackwards' color cleanup, which would mangle §x: stock unless the fork asks
-        assertEquals(stockLegacy, withPacket(capable, ClientboundPackets1_13.SET_PLAYER_TEAM, () -> ComponentUtil.jsonToLegacy(json)));
+        // Team text goes through ViaBackwards' color cleanup, which would mangle §x: the closest legacy color, like
+        // stock after ViaBackwards' 1.16 flattening, unless the fork asks
+        final String flattened = ComponentUtil.jsonToLegacy("{\"text\":\"Lobby\",\"color\":\"green\"}");
+        assertEquals(flattened, withPacket(capable, ClientboundPackets1_13.SET_PLAYER_TEAM, () -> ComponentUtil.jsonToLegacy(json)));
+        final UserConnection hexJsonOnly = EaglerModernTest.user(ProtocolVersion.v1_12_2, UUID.randomUUID());
+        EaglerModern.set(hexJsonOnly.getProtocolInfo().getUuid(), 1, EaglerModern.HEX_JSON);
+        assertEquals(flattened, withPacket(hexJsonOnly, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(json)));
+    }
+
+    @Test
+    void flatteningMatchesViaBackwards() {
+        // Values from ViaBackwards' TranslatableRewriter1_16 metric (ties go to the earlier color)
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GREEN, EaglerModernText.closestLegacyColor(0x55ffaa));
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GOLD, EaglerModernText.closestLegacyColor(0xffaa01));
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.RED, EaglerModernText.closestLegacyColor(0xff5555));
     }
 
     @Test

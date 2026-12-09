@@ -53,6 +53,10 @@ public final class EaglerModernText {
      */
     public static final String HIDDEN_HEX_KEY = "viaversion:eagler_hex";
     public static final String SHADOW_COLOR_KEY = "shadow_color";
+    /**
+     * Team prefix/suffix, objective display names and sidebar entries for {@link EaglerModern#LONG_TEAM_TEXT} clients.
+     */
+    public static final int LONG_TEXT_LIMIT = 256;
 
     private static final char SECTION = '§';
     private static final char[] HEX = "0123456789abcdef".toCharArray();
@@ -114,7 +118,7 @@ public final class EaglerModernText {
         final Style style = component.getStyle();
         final TextFormatting color = style.getColor();
         if (color != null && color.isRGBColor()) {
-            style.setFormatting(TextFormatting.getClosestFormattingColor(color.getRgbValue()));
+            style.setFormatting(closestLegacyColor(color.getRgbValue()));
         }
         style.setShadowColor(null);
         for (final TextComponent sibling : component.getSiblings()) {
@@ -164,6 +168,46 @@ public final class EaglerModernText {
                 }
             }
         }
+    }
+
+    private static final TextFormatting[] LEGACY_COLORS = {
+        TextFormatting.BLACK, TextFormatting.DARK_BLUE, TextFormatting.DARK_GREEN, TextFormatting.DARK_AQUA,
+        TextFormatting.DARK_RED, TextFormatting.DARK_PURPLE, TextFormatting.GOLD, TextFormatting.GRAY,
+        TextFormatting.DARK_GRAY, TextFormatting.BLUE, TextFormatting.GREEN, TextFormatting.AQUA,
+        TextFormatting.RED, TextFormatting.LIGHT_PURPLE, TextFormatting.YELLOW, TextFormatting.WHITE
+    };
+
+    /**
+     * The closest of the 16 legacy colors, with the same metric and tie order as ViaBackwards' 1.16 -> 1.15.2
+     * rewriter, so flattened text matches the stock chain.
+     */
+    public static TextFormatting closestLegacyColor(final int rgb) {
+        final int r = (rgb >> 16) & 0xFF;
+        final int g = (rgb >> 8) & 0xFF;
+        final int b = rgb & 0xFF;
+        TextFormatting closest = null;
+        int smallestDiff = 0;
+        for (final TextFormatting color : LEGACY_COLORS) {
+            final int value = color.getRgbValue();
+            if (value == rgb) {
+                return color;
+            }
+            final int cr = (value >> 16) & 0xFF;
+            final int cg = (value >> 8) & 0xFF;
+            final int cb = value & 0xFF;
+            final int rAverage = (cr + r) / 2;
+            final int rDiff = cr - r;
+            final int gDiff = cg - g;
+            final int bDiff = cb - b;
+            final int diff = ((2 + (rAverage >> 8)) * rDiff * rDiff)
+                + (4 * gDiff * gDiff)
+                + ((2 + ((255 - rAverage) >> 8)) * bDiff * bDiff);
+            if (closest == null || diff < smallestDiff) {
+                closest = color;
+                smallestDiff = diff;
+            }
+        }
+        return closest;
     }
 
     public static String hexColor(final int rgb) {
@@ -335,6 +379,24 @@ public final class EaglerModernText {
         return toLegacy(component, shadowCodes);
     }
 
+    /**
+     * The stock legacy conversion of JSON text that may still hold hex colors: they become the closest legacy color,
+     * as ViaBackwards' 1.16 -> 1.15.2 rewriter would have made them.
+     */
+    public static String jsonToStockLegacy(final JsonElement json) {
+        TextComponent component;
+        try {
+            component = SerializerVersion.V1_16.toComponent(json);
+        } catch (final RuntimeException e) {
+            component = SerializerVersion.V1_12.toComponent(json);
+        }
+        if (component == null) {
+            return "";
+        }
+        downgrade(component);
+        return component.asLegacyFormatString();
+    }
+
     private static void copyShadowColors(final JsonElement json, final TextComponent component) {
         if (json instanceof JsonArray array) {
             // An array is its first element with the rest as siblings
@@ -393,6 +455,31 @@ public final class EaglerModernText {
         final LegacyWriter writer = new LegacyWriter(shadowCodes);
         writer.write(component, new Style());
         return writer.builder.toString();
+    }
+
+    /**
+     * Cuts a legacy string to {@code limit} characters without leaving a broken formatting code at the end (a lone
+     * {@code §}, or a {@code §x}/{@code §y} sequence missing digits).
+     */
+    public static String cutLegacy(final String legacy, final int limit) {
+        if (legacy.length() <= limit) {
+            return legacy;
+        }
+        String cut = legacy.substring(0, limit);
+        // Find the last sequence start and drop it if incomplete
+        for (int i = Math.max(0, cut.length() - 18); i < cut.length() - 1; i++) {
+            if (cut.charAt(i) == SECTION && (cut.charAt(i + 1) == 'x' || cut.charAt(i + 1) == 'y')) {
+                final int needed = 2 + (cut.charAt(i + 1) == 'x' ? 12 : 16);
+                if (cut.length() - i < needed) {
+                    cut = cut.substring(0, i);
+                    break;
+                }
+            }
+        }
+        if (!cut.isEmpty() && cut.charAt(cut.length() - 1) == SECTION) {
+            cut = cut.substring(0, cut.length() - 1);
+        }
+        return cut;
     }
 
     /**
