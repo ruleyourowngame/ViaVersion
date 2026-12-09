@@ -212,6 +212,14 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         final UUID uuid = wrapper.passthrough(Types.UUID);
         final int kind = kind(tracker, wrapper.passthrough(Types.VAR_INT));
         if (kind < 0) {
+            if (tracker.tracks(entityId)) {
+                // The id now names an entity the client gets the vanilla way (a spawn replaces whatever had the id):
+                // drop ours, or its packets would keep turning into messages for a display the server replaced
+                tracker.remove(entityId);
+                final EaglerModernPayload payload = new EaglerModernPayload();
+                writeRemove(payload, new int[]{entityId});
+                payload.send(wrapper.user());
+            }
             return;
         }
 

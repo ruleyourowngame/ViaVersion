@@ -190,6 +190,36 @@ class EaglerModernProtocolTest extends PlatformTestBase {
     }
 
     @Test
+    void aVanillaSpawnReusingOurIdTakesItOver() throws Exception {
+        final TestUser user = user(ProtocolVersion.v1_8, EaglerModern.DISPLAY_ENTITIES);
+        user.cancelled(addEntity(100, EntityTypes26_3.TEXT_DISPLAY.getId()));
+        assertEquals(0x01, user.nextPayload(0x3F)[0]);
+
+        // Same id, now a pig: the vanilla spawn passes and our display goes away
+        final ByteBuf pig = addEntity(100, EntityTypes26_3.PIG.getId());
+        final byte[] pigBytes = bytes(pig);
+        assertArrayEquals(pigBytes, bytes(user.passed(pig)));
+        assertArrayEquals(payload(b -> {
+            b.writeByte(0x04);
+            Types.VAR_INT.writePrimitive(b, 1);
+            Types.VAR_INT.writePrimitive(b, 100);
+        }), user.nextPayload(0x3F));
+
+        // The pig's packets reach the client untouched
+        final ByteBuf data = entityData(100, List.of(new EntityData(0, types().byteType, (byte) 0)));
+        final byte[] dataBytes = bytes(data);
+        assertArrayEquals(dataBytes, bytes(user.passed(data)));
+        final ByteBuf move = packet(ClientboundPackets26_3.MOVE_ENTITY_ROT, buf -> {
+            Types.VAR_INT.writePrimitive(buf, 100);
+            buf.writeBoolean(true);
+            buf.writeByte(1).writeByte(2);
+        });
+        final byte[] moveBytes = bytes(move);
+        assertArrayEquals(moveBytes, bytes(user.passed(move)));
+        assertTrue(user.received.isEmpty());
+    }
+
+    @Test
     void interactionMountAndClickOn112() throws Exception {
         final TestUser user = user(ProtocolVersion.v1_12_2, EaglerModern.INTERACTION);
         user.cancelled(addEntity(101, EntityTypes26_3.INTERACTION.getId()));
