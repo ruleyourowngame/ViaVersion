@@ -322,7 +322,7 @@ public final class ComponentUtil {
 
     public static @Nullable JsonElement convertJson(@Nullable final JsonElement element, final SerializerVersion from, final SerializerVersion to) {
         // Arch start - EaglerModern clients keep hex and shadow colors through old serializers
-        final JsonElement eagler = eaglerConvert(element, to);
+        final JsonElement eagler = eaglerConvert(element, from, to);
         if (eagler != null) {
             return eagler;
         }
@@ -334,7 +334,7 @@ public final class ComponentUtil {
         // Arch start
         if (json != null && EaglerModern.currentFeatures() != 0) {
             try {
-                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), to);
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), from, to);
                 if (eagler != null) {
                     return eagler;
                 }
@@ -347,13 +347,17 @@ public final class ComponentUtil {
     }
 
     // Arch start
-    private static @Nullable JsonElement eaglerConvert(@Nullable final JsonElement element, final SerializerVersion to) {
+    private static @Nullable JsonElement eaglerConvert(@Nullable final JsonElement element, final SerializerVersion from, final SerializerVersion to) {
         final int features = EaglerModern.currentFeatures();
         if (features == 0 || element == null) {
             return null;
         }
         try {
-            return EaglerModernText.convertKeepingColors(element, to, features);
+            return EaglerModernText.convertKeepingColors(element, to, features, component -> {
+                if (from.ordinal() >= SerializerVersion.V1_16.ordinal() && to.ordinal() < SerializerVersion.V1_16.ordinal()) {
+                    component.forEach(c -> convertHoverToLegacy(to, c));
+                }
+            });
         } catch (final RuntimeException e) {
             return null;
         }
@@ -364,7 +368,7 @@ public final class ComponentUtil {
         // Arch start
         if (json != null && EaglerModern.currentFeatures() != 0) {
             try {
-                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), to);
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), from, to);
                 if (eagler != null) {
                     return eagler;
                 }

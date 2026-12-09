@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The shared helpers ViaBackwards and ViaRewind call, gated on the features of the connection whose packet is being
@@ -107,6 +108,21 @@ class EaglerModernHooksTest extends PlatformTestBase {
             com.viaversion.viaversion.util.SerializerVersion.V1_9).getAsJsonObject();
         assertNull(stock.get("shadow_color"));
         assertNull(stock.get("color"));
+    }
+
+    @Test
+    void hoverEventsConvertLikeStock() {
+        // ViaBackwards 1.16 -> 1.15.2 converts nodes with hover events from the 1.16 to the 1.15 format
+        final String json = "{\"text\":\"item\",\"color\":\"#123456\",\"hoverEvent\":{\"action\":\"show_text\",\"contents\":{\"text\":\"tip\",\"color\":\"#abcdef\"}}}";
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        final JsonObject kept = withPacket(capable, ClientboundPackets1_13.CHAT, () -> ComponentUtil.convertJson(JsonParser.parseString(json),
+            com.viaversion.viaversion.util.SerializerVersion.V1_16, com.viaversion.viaversion.util.SerializerVersion.V1_15)).getAsJsonObject();
+        final JsonObject stock = ComponentUtil.convertJson(JsonParser.parseString(json.replace("#123456", "dark_aqua").replace("#abcdef", "aqua")),
+            com.viaversion.viaversion.util.SerializerVersion.V1_16, com.viaversion.viaversion.util.SerializerVersion.V1_15).getAsJsonObject();
+        assertEquals("#123456", kept.get("color").getAsString());
+        assertEquals(stock.getAsJsonObject("hoverEvent").keySet(), kept.getAsJsonObject("hoverEvent").keySet());
+        assertTrue(kept.getAsJsonObject("hoverEvent").toString().contains("#abcdef"), kept.toString());
     }
 
     @Test

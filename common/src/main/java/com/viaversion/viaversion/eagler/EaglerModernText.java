@@ -31,6 +31,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
+import com.viaversion.viaversion.libs.mcstructs.text.events.hover.impl.TextHoverEvent;
 import com.viaversion.viaversion.util.SerializerVersion;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +122,12 @@ public final class EaglerModernText {
             style.setFormatting(closestLegacyColor(color.getRgbValue()));
         }
         style.setShadowColor(null);
+        if (style.getHoverEvent() instanceof TextHoverEvent hover && hover.getText() != null) {
+            // Copies share the hover event: downgrade a copy of it
+            final TextComponent hoverText = hover.getText().copy();
+            downgrade(hoverText);
+            style.setHoverEvent(new TextHoverEvent(hoverText));
+        }
         for (final TextComponent sibling : component.getSiblings()) {
             downgrade(sibling);
         }
@@ -149,6 +156,18 @@ public final class EaglerModernText {
         final Integer shadow = style.getShadowColor();
         if ((features & EaglerModern.SHADOW_COLOR) != 0 && shadow != null) {
             object.addProperty(SHADOW_COLOR_KEY, shadow);
+        }
+
+        final JsonElement hoverElement = object.has("hoverEvent") ? object.get("hoverEvent") : object.get("hover_event");
+        if (style.getHoverEvent() instanceof TextHoverEvent hover && hover.getText() != null && hoverElement instanceof JsonObject hoverJson) {
+            JsonElement hoverText = hoverJson.get("value");
+            if (hoverText == null) {
+                hoverText = hoverJson.get("contents");
+            }
+            if (hoverText == null) {
+                hoverText = hoverJson.get("text");
+            }
+            restoreStyle(hover.getText(), hoverText, features);
         }
 
         final List<TextComponent> siblings = component.getSiblings();
@@ -414,6 +433,14 @@ public final class EaglerModernText {
      * @return the converted JSON, or null if there is nothing to keep (convert as usual)
      */
     public static @Nullable JsonElement convertKeepingColors(final @Nullable JsonElement json, final SerializerVersion to, final int features) {
+        return convertKeepingColors(json, to, features, null);
+    }
+
+    /**
+     * @param prepare applied to the copy that is serialized, like the stock conversion does (hover events)
+     */
+    public static @Nullable JsonElement convertKeepingColors(final @Nullable JsonElement json, final SerializerVersion to, final int features,
+                                                             final java.util.function.@Nullable Consumer<TextComponent> prepare) {
         if (json == null || (features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX | EaglerModern.SHADOW_COLOR)) == 0
             || !hasHexColor(json) && !hasShadowColor(json)) {
             return null;
@@ -429,6 +456,9 @@ public final class EaglerModernText {
         }
         final TextComponent downgraded = component.copy();
         downgrade(downgraded);
+        if (prepare != null) {
+            prepare.accept(downgraded);
+        }
         final JsonElement converted = to.toJson(downgraded);
         int keep = 0;
         if ((features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) != 0) {
