@@ -17,6 +17,7 @@
  */
 package com.viaversion.viaversion.velocity.listeners;
 
+import com.velocitypowered.api.proxy.Player;
 import com.viaversion.viaversion.api.eagler.EaglerModern;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +52,36 @@ class EaglerModernListenerTest {
         Assertions.assertFalse(stored(player, EaglerModern.HEX_JSON));
         EaglerModernListener.accept(player, Map.of("eagler_modern", "nope"));
         Assertions.assertFalse(stored(player, EaglerModern.HEX_JSON));
+    }
+
+    @Test
+    void aKickedOldConnectionKeepsTheRejoinsFeatures() {
+        final Player ghost = player(player);
+        final Player rejoin = player(player);
+        // The rejoin declares its features, then registering it kicks the ghost, whose disconnect fires afterwards
+        EaglerModernListener.accept(player, Map.of("eagler_modern", new byte[]{1, 0, 0, 0, 0x01}));
+        EaglerModernListener.onDisconnect(ghost, rejoin);
+        Assertions.assertTrue(stored(player, EaglerModern.HEX_JSON));
+
+        // A rejected duplicate login leaves the online player's features too
+        EaglerModernListener.onDisconnect(player(player), rejoin);
+        Assertions.assertTrue(stored(player, EaglerModern.HEX_JSON));
+
+        // The player itself leaving forgets them
+        EaglerModernListener.onDisconnect(rejoin, rejoin);
+        Assertions.assertFalse(stored(player, EaglerModern.HEX_JSON));
+        EaglerModernListener.accept(player, Map.of("eagler_modern", new byte[]{1, 0, 0, 0, 0x01}));
+        EaglerModernListener.onDisconnect(rejoin, null);
+        Assertions.assertFalse(stored(player, EaglerModern.HEX_JSON));
+    }
+
+    private static Player player(final UUID uuid) {
+        return (Player) java.lang.reflect.Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getUniqueId" -> uuid;
+            case "equals" -> proxy == args[0];
+            case "hashCode" -> System.identityHashCode(proxy);
+            default -> null;
+        });
     }
 
     @Test

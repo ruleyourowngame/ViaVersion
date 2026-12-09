@@ -20,6 +20,7 @@ package com.viaversion.viaversion.velocity.listeners;
 import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.plugin.PluginContainer;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -87,7 +88,7 @@ public final class EaglerModernListener {
 
         final EventManager events = proxy.getEventManager();
         events.register(plugin, (Class) eventClass, event -> listener.onInitializePlayer(event));
-        events.register(plugin, DisconnectEvent.class, event -> EaglerModern.remove(event.getPlayer().getUniqueId()));
+        events.register(plugin, DisconnectEvent.class, event -> onDisconnect(event.getPlayer(), proxy.getPlayer(event.getPlayer().getUniqueId()).orElse(null)));
         logger.info("Reading eagler_modern client features from EaglerXServer");
         return true;
     }
@@ -103,6 +104,20 @@ public final class EaglerModernListener {
             accept(uuid, extra);
         } catch (final IllegalAccessException | InvocationTargetException | ClassCastException e) {
             logger.log(Level.WARNING, "Failed to read eagler_modern profile data", e);
+        }
+    }
+
+    /**
+     * Forgets a leaving player's features, unless another connection with the same uuid is the one online: a rejoin
+     * kicks the old connection after the new one declared its features, and a rejected duplicate login leaves the
+     * online player's in place.
+     *
+     * @param leaving the disconnecting player
+     * @param online  the player the proxy has online with that uuid, if any
+     */
+    static void onDisconnect(final Player leaving, final @Nullable Player online) {
+        if (online == null || online == leaving) {
+            EaglerModern.remove(leaving.getUniqueId());
         }
     }
 
