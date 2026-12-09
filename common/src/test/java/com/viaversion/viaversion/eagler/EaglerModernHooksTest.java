@@ -126,6 +126,20 @@ class EaglerModernHooksTest extends PlatformTestBase {
     }
 
     @Test
+    void serverboundTextStaysStock() {
+        EaglerModern.set(player, 1, EaglerModern.LEGACY_HEX);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        final PacketWrapper previous = EaglerModern.enter(PacketWrapper.create(
+            com.viaversion.viaversion.protocols.v1_12_2to1_13.packet.ServerboundPackets1_13.SIGN_UPDATE, capable));
+        try {
+            assertEquals(0, EaglerModern.currentFeatures());
+        } finally {
+            EaglerModern.exit(previous);
+        }
+        assertEquals(EaglerModern.LEGACY_HEX, withPacket(capable, ClientboundPackets1_13.CHAT, EaglerModern::currentFeatures));
+    }
+
+    @Test
     void flatteningMatchesViaBackwards() {
         // Values from ViaBackwards' TranslatableRewriter1_16 metric (ties go to the earlier color)
         assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GREEN, EaglerModernText.closestLegacyColor(0x55ffaa));
