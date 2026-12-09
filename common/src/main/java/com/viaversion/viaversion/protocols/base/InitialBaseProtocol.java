@@ -43,6 +43,7 @@ import com.viaversion.viaversion.protocol.version.BaseVersionProvider;
 import com.viaversion.viaversion.protocols.base.packet.BaseClientboundPacket;
 import com.viaversion.viaversion.protocols.base.packet.BasePacketTypesProvider;
 import com.viaversion.viaversion.protocols.base.packet.BaseServerboundPacket;
+import com.viaversion.viaversion.protocols.eagler.EaglerModernProtocol;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -138,6 +139,9 @@ public class InitialBaseProtocol extends AbstractProtocol<BaseClientboundPacket,
                 // Set the original snapshot version if present
                 wrapper.set(Types.VAR_INT, 0, serverProtocol.getOriginalVersion());
             }
+
+            // ArchMC: eagler:modern extension messages for capable Eagler 1.8/1.12.2 clients on 26.3 servers
+            EaglerModernProtocol.attachIfCapable(wrapper.user(), serverProtocol);
 
             if (state == TRANSFER_INTENT && serverProtocol.olderThan(ProtocolVersion.v1_20_5)) {
                 wrapper.set(Types.VAR_INT, 1, LOGIN_INTENT);
