@@ -21,6 +21,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.viaversion.nbt.tag.ByteTag;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntArrayTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.NumberTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.eagler.EaglerModern;
 import com.viaversion.viaversion.util.ComponentUtil;
@@ -68,11 +74,27 @@ final class EaglerModernClientText {
      * @return a style-only JSON object
      */
     static String style(final @Nullable Tag tag, final int features) {
-        final JsonElement json = tag == null ? null : ComponentUtil.tagToJson(tag);
-        final JsonObject out = new JsonObject();
-        if (json instanceof JsonObject object) {
-            copyStyle(object, out, features);
+        // A style-only compound is not a text component, so it is converted field by field
+        final JsonObject in = new JsonObject();
+        if (tag instanceof CompoundTag compound) {
+            for (final Map.Entry<String, Tag> entry : compound.entrySet()) {
+                final Tag value = entry.getValue();
+                if (value instanceof StringTag string) {
+                    in.addProperty(entry.getKey(), string.getValue());
+                } else if (value instanceof ByteTag flag && !"shadow_color".equals(entry.getKey())) {
+                    in.addProperty(entry.getKey(), flag.asByte() != 0);
+                } else if (value instanceof NumberTag number) {
+                    in.addProperty(entry.getKey(), number.asInt());
+                } else if (value instanceof ListTag<?> || value instanceof IntArrayTag) {
+                    final JsonElement json = ComponentUtil.tagToJson(value);
+                    if (json != null) {
+                        in.add(entry.getKey(), json);
+                    }
+                }
+            }
         }
+        final JsonObject out = new JsonObject();
+        copyStyle(in, out, features);
         return out.toString();
     }
 
