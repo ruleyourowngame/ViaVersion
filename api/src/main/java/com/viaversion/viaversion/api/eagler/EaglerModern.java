@@ -24,6 +24,7 @@ package com.viaversion.viaversion.api.eagler;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.Map;
 import java.util.UUID;
@@ -95,6 +96,7 @@ public final class EaglerModern {
     public static final String FORCE_FEATURES_PROPERTY = "viaversion.eaglerModern.forceFeatures";
 
     private static final Map<UUID, Integer> PLAYERS = new ConcurrentHashMap<>();
+    private static final ThreadLocal<@Nullable PacketWrapper> CURRENT = new ThreadLocal<>();
     private static volatile boolean enabled = true;
     private static volatile @Nullable Integer forcedFeatures = parseForced(System.getProperty(FORCE_FEATURES_PROPERTY));
     private static volatile @Nullable Function<UserConnection, @Nullable UUID> uuidResolver;
@@ -234,6 +236,40 @@ public final class EaglerModern {
     public static boolean isEaglerVersion(final @Nullable ProtocolVersion version) {
         return version != null && (version.getVersion() == ProtocolVersion.v1_8.getVersion()
             || version.getVersion() == ProtocolVersion.v1_12_2.getVersion());
+    }
+
+    /**
+     * Marks the packet this thread is transforming, so shared text helpers without a connection parameter (called
+     * by ViaBackwards and ViaRewind) can check the connection's features.
+     *
+     * @return the previously marked packet, to pass to {@link #exit(PacketWrapper)}
+     */
+    public static @Nullable PacketWrapper enter(final PacketWrapper wrapper) {
+        final PacketWrapper previous = CURRENT.get();
+        CURRENT.set(wrapper);
+        return previous;
+    }
+
+    public static void exit(final @Nullable PacketWrapper previous) {
+        CURRENT.set(previous);
+    }
+
+    /**
+     * @return the packet this thread is transforming, or null
+     */
+    public static @Nullable PacketWrapper current() {
+        return CURRENT.get();
+    }
+
+    /**
+     * @return the features of the connection whose packet this thread is transforming, 0 if none
+     */
+    public static int currentFeatures() {
+        if (!enabled) {
+            return 0;
+        }
+        final PacketWrapper wrapper = CURRENT.get();
+        return wrapper != null ? features(wrapper.user()) : 0;
     }
 
     static @Nullable Integer parseForced(final @Nullable String value) {

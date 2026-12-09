@@ -21,6 +21,7 @@ import com.google.common.base.Preconditions;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.eagler.EaglerModern;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -458,15 +459,22 @@ public class PacketWrapperImpl implements PacketWrapper {
 
     @Override
     public void apply(Direction direction, State state, List<Protocol> pipeline) throws InformativeException, CancelException {
-        // Indexed loop to allow additions to the tail
-        for (int i = 0, size = pipeline.size(); i < size; i++) {
-            Protocol<?, ?, ?, ?> protocol = pipeline.get(i);
-            protocol.transform(direction, state, this);
-            resetReader();
-            if (this.packetType != null) {
-                state = this.packetType.state();
+        // Arch start - let shared text helpers see whose packet this is (EaglerModern)
+        final PacketWrapper previous = EaglerModern.enter(this);
+        try {
+            // Indexed loop to allow additions to the tail
+            for (int i = 0, size = pipeline.size(); i < size; i++) {
+                Protocol<?, ?, ?, ?> protocol = pipeline.get(i);
+                protocol.transform(direction, state, this);
+                resetReader();
+                if (this.packetType != null) {
+                    state = this.packetType.state();
+                }
             }
+        } finally {
+            EaglerModern.exit(previous);
         }
+        // Arch end
     }
 
     @Override

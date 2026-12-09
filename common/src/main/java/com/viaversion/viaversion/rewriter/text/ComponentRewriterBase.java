@@ -30,6 +30,7 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.FullMappings;
+import com.viaversion.viaversion.api.eagler.EaglerModern;
 import com.viaversion.viaversion.api.data.Mappings;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.data.ChatType;
@@ -37,8 +38,10 @@ import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.ClientboundPacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.rewriter.ComponentRewriter;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.eagler.EaglerModernText;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.TagUtil;
@@ -274,15 +277,62 @@ public abstract class ComponentRewriterBase<C extends ClientboundPacketType> imp
         if (element.isJsonArray()) {
             processJsonArray(connection, element.getAsJsonArray());
         } else if (element.isJsonObject()) {
+            // Arch start - keep a root hex color away from ViaBackwards' 1.16 -> 1.15.2 flattening (EaglerModern)
+            if (keepsHex(connection)) {
+                EaglerModernText.wrapHexRoot(element.getAsJsonObject());
+            }
+            // Arch end
             processJsonObject(connection, element.getAsJsonObject());
         }
     }
 
     protected void processJsonArray(final UserConnection connection, final JsonArray array) {
+        // Arch start - hide child hex colors while subclasses rewrite them, then put them back (EaglerModern)
+        if (keepsHex(connection)) {
+            for (final JsonElement jsonElement : array) {
+                final boolean hidden = EaglerModernText.hideHex(jsonElement);
+                processText(connection, jsonElement);
+                if (hidden) {
+                    EaglerModernText.restoreHex(jsonElement);
+                }
+            }
+            return;
+        }
+        // Arch end
         for (final JsonElement jsonElement : array) {
             processText(connection, jsonElement);
         }
     }
+
+    // Arch start
+    private static volatile @Nullable Protocol<?, ?, ?, ?> hexFlatteningProtocol;
+    private static volatile boolean hexFlatteningProtocolResolved;
+
+    /**
+     * Overrides the protocol whose component rewriter flattens hex colors (normally ViaBackwards' 1.16 -> 1.15.2).
+     * For tests.
+     */
+    public static void setHexFlatteningProtocol(final @Nullable Protocol<?, ?, ?, ?> protocol) {
+        hexFlatteningProtocol = protocol;
+        hexFlatteningProtocolResolved = protocol != null;
+    }
+
+    /**
+     * Whether this rewriter belongs to the protocol that flattens hex colors (1.16 -> 1.15.2, ViaBackwards) and the
+     * connection's Eagler client declared hex support.
+     */
+    private boolean keepsHex(final @Nullable UserConnection connection) {
+        if (connection == null || !EaglerModern.isEnabled()) {
+            return false;
+        }
+        if (!hexFlatteningProtocolResolved) {
+            hexFlatteningProtocol = Via.getManager().getProtocolManager().getProtocol(ProtocolVersion.v1_15_2, ProtocolVersion.v1_16);
+            hexFlatteningProtocolResolved = hexFlatteningProtocol != null;
+        }
+        return protocol == hexFlatteningProtocol
+            && (EaglerModern.features(connection) & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) != 0;
+    }
+    // Arch end
 
     protected void processJsonObject(final UserConnection connection, final JsonObject object) {
         final JsonElement translate = object.get("translate");
