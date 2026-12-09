@@ -466,8 +466,9 @@ class EaglerModernProtocolTest extends PlatformTestBase {
             final TestUser user = user(ProtocolVersion.v1_8, bits);
             assertFalse(user.connection.getProtocolInfo().getPipeline().contains(EaglerModernProtocol.class));
         }
-        // GLOW and BOSS_BAR are 1.8 only
-        assertFalse(user(ProtocolVersion.v1_12_2, EaglerModern.GLOW | EaglerModern.BOSS_BAR).connection.getProtocolInfo().getPipeline().contains(EaglerModernProtocol.class));
+        // BOSS_BAR is 1.8 only (1.12 keeps its native boss bar); GLOW carries the display glow color on 1.12 too
+        assertFalse(user(ProtocolVersion.v1_12_2, EaglerModern.BOSS_BAR).connection.getProtocolInfo().getPipeline().contains(EaglerModernProtocol.class));
+        assertTrue(user(ProtocolVersion.v1_12_2, EaglerModern.GLOW).connection.getProtocolInfo().getPipeline().contains(EaglerModernProtocol.class));
         // Only 26.3 servers
         EaglerModern.setForcedFeatures(EaglerModern.DISPLAY_ENTITIES);
         final TestUser older = new TestUser(ProtocolVersion.v1_8, ProtocolVersion.v26_2);

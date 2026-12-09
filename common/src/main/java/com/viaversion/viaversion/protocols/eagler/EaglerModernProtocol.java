@@ -66,7 +66,7 @@ import static com.viaversion.viaversion.util.ProtocolUtil.packetTypeMap;
  */
 public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPacket26_3, ClientboundPacket26_3, ServerboundPacket26_3, ServerboundPacket26_3> {
     /**
-     * Bits this protocol acts on (BOSS_BAR and GLOW only for 1.8 clients).
+     * Bits this protocol acts on (BOSS_BAR only for 1.8 clients; GLOW's 0x06 message only for 1.8, its display glow color for both).
      */
     public static final int HANDLED_FEATURES = EaglerModern.SCORE_FORMAT | EaglerModern.DISPLAY_ENTITIES | EaglerModern.INTERACTION
         | EaglerModern.GLOW | EaglerModern.BOSS_BAR;
@@ -114,7 +114,7 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
             return 0;
         }
         final boolean legacyClient = user.getProtocolInfo().protocolVersion().getVersion() == ProtocolVersion.v1_8.getVersion();
-        final int mask = legacyClient ? HANDLED_FEATURES : HANDLED_FEATURES & ~(EaglerModern.GLOW | EaglerModern.BOSS_BAR);
+        final int mask = legacyClient ? HANDLED_FEATURES : HANDLED_FEATURES & ~EaglerModern.BOSS_BAR;
         return EaglerModern.features(user) & mask;
     }
 
