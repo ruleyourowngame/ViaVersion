@@ -24,6 +24,8 @@ package com.viaversion.viaversion.api.eagler;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.Direction;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.Map;
@@ -269,7 +271,15 @@ public final class EaglerModern {
             return 0;
         }
         final PacketWrapper wrapper = CURRENT.get();
-        return wrapper != null ? features(wrapper.user()) : 0;
+        if (wrapper == null) {
+            return 0;
+        }
+        // Text going to the server stays stock
+        final PacketType type = wrapper.getPacketType();
+        if (type != null && type.direction() == Direction.SERVERBOUND) {
+            return 0;
+        }
+        return features(wrapper.user());
     }
 
     static @Nullable Integer parseForced(final @Nullable String value) {

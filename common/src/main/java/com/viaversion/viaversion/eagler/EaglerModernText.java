@@ -31,6 +31,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
+import com.viaversion.viaversion.libs.mcstructs.text.events.hover.impl.TextHoverEvent;
 import com.viaversion.viaversion.util.SerializerVersion;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,10 @@ public final class EaglerModernText {
      */
     public static final String HIDDEN_HEX_KEY = "viaversion:eagler_hex";
     public static final String SHADOW_COLOR_KEY = "shadow_color";
+    /**
+     * Team prefix/suffix, objective display names and sidebar entries for {@link EaglerModern#LONG_TEAM_TEXT} clients.
+     */
+    public static final int LONG_TEXT_LIMIT = 256;
 
     private static final char SECTION = '§';
     private static final char[] HEX = "0123456789abcdef".toCharArray();
@@ -114,9 +119,15 @@ public final class EaglerModernText {
         final Style style = component.getStyle();
         final TextFormatting color = style.getColor();
         if (color != null && color.isRGBColor()) {
-            style.setFormatting(TextFormatting.getClosestFormattingColor(color.getRgbValue()));
+            style.setFormatting(closestLegacyColor(color.getRgbValue()));
         }
         style.setShadowColor(null);
+        if (style.getHoverEvent() instanceof TextHoverEvent hover && hover.getText() != null) {
+            // Copies share the hover event: downgrade a copy of it
+            final TextComponent hoverText = hover.getText().copy();
+            downgrade(hoverText);
+            style.setHoverEvent(new TextHoverEvent(hoverText));
+        }
         for (final TextComponent sibling : component.getSiblings()) {
             downgrade(sibling);
         }
@@ -147,6 +158,18 @@ public final class EaglerModernText {
             object.addProperty(SHADOW_COLOR_KEY, shadow);
         }
 
+        final JsonElement hoverElement = object.has("hoverEvent") ? object.get("hoverEvent") : object.get("hover_event");
+        if (style.getHoverEvent() instanceof TextHoverEvent hover && hover.getText() != null && hoverElement instanceof JsonObject hoverJson) {
+            JsonElement hoverText = hoverJson.get("value");
+            if (hoverText == null) {
+                hoverText = hoverJson.get("contents");
+            }
+            if (hoverText == null) {
+                hoverText = hoverJson.get("text");
+            }
+            restoreStyle(hover.getText(), hoverText, features);
+        }
+
         final List<TextComponent> siblings = component.getSiblings();
         if (!siblings.isEmpty() && object.get("extra") instanceof JsonArray extra) {
             final int offset = extra.size() - siblings.size(); // The serializer may put the root's own text first
@@ -164,6 +187,46 @@ public final class EaglerModernText {
                 }
             }
         }
+    }
+
+    private static final TextFormatting[] LEGACY_COLORS = {
+        TextFormatting.BLACK, TextFormatting.DARK_BLUE, TextFormatting.DARK_GREEN, TextFormatting.DARK_AQUA,
+        TextFormatting.DARK_RED, TextFormatting.DARK_PURPLE, TextFormatting.GOLD, TextFormatting.GRAY,
+        TextFormatting.DARK_GRAY, TextFormatting.BLUE, TextFormatting.GREEN, TextFormatting.AQUA,
+        TextFormatting.RED, TextFormatting.LIGHT_PURPLE, TextFormatting.YELLOW, TextFormatting.WHITE
+    };
+
+    /**
+     * The closest of the 16 legacy colors, with the same metric and tie order as ViaBackwards' 1.16 -> 1.15.2
+     * rewriter, so flattened text matches the stock chain.
+     */
+    public static TextFormatting closestLegacyColor(final int rgb) {
+        final int r = (rgb >> 16) & 0xFF;
+        final int g = (rgb >> 8) & 0xFF;
+        final int b = rgb & 0xFF;
+        TextFormatting closest = null;
+        int smallestDiff = 0;
+        for (final TextFormatting color : LEGACY_COLORS) {
+            final int value = color.getRgbValue();
+            if (value == rgb) {
+                return color;
+            }
+            final int cr = (value >> 16) & 0xFF;
+            final int cg = (value >> 8) & 0xFF;
+            final int cb = value & 0xFF;
+            final int rAverage = (cr + r) / 2;
+            final int rDiff = cr - r;
+            final int gDiff = cg - g;
+            final int bDiff = cb - b;
+            final int diff = ((2 + (rAverage >> 8)) * rDiff * rDiff)
+                + (4 * gDiff * gDiff)
+                + ((2 + ((255 - rAverage) >> 8)) * bDiff * bDiff);
+            if (closest == null || diff < smallestDiff) {
+                closest = color;
+                smallestDiff = diff;
+            }
+        }
+        return closest;
     }
 
     public static String hexColor(final int rgb) {
@@ -320,6 +383,148 @@ public final class EaglerModernText {
      * @return the legacy string with {@code §x} hex colors
      */
     public static String jsonToLegacy(final JsonElement json, final boolean shadowCodes) {
+        final TextComponent component = jsonToComponent(json);
+        return component != null ? toLegacy(component, shadowCodes) : "";
+    }
+
+    /**
+     * Reads pre-1.20.3 JSON text that may hold hex colors and {@code shadow_color}.
+     */
+    public static @Nullable TextComponent jsonToComponent(final JsonElement json) {
+        TextComponent component;
+        try {
+            component = SerializerVersion.V1_16.toComponent(json);
+        } catch (final RuntimeException e) {
+            component = SerializerVersion.V1_12.toComponent(json);
+        }
+        if (component != null) {
+            copyShadowColors(json, component);
+        }
+        return component;
+    }
+
+    /**
+     * Reads JSON text that may hold hex colors with the closest legacy colors in their place, for the pre-1.16
+     * serializers ViaBackwards uses after its 1.16 -> 1.15.2 step.
+     *
+     * @return the component, or null if the JSON holds no hex color (read it as usual)
+     */
+    public static @Nullable TextComponent flattenedComponent(final JsonElement json) {
+        if (!hasHexColor(json)) {
+            return null;
+        }
+        final TextComponent component;
+        try {
+            component = SerializerVersion.V1_16.toComponent(json);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        if (component != null) {
+            downgrade(component);
+        }
+        return component;
+    }
+
+    /**
+     * Converts JSON text between serializer versions like {@code ComponentUtil#convertJson}, but keeps hex colors
+     * (for {@link EaglerModern#HEX_JSON}/{@link EaglerModern#LEGACY_HEX}) and {@code shadow_color} (for
+     * {@link EaglerModern#SHADOW_COLOR}/{@link EaglerModern#LEGACY_HEX}), which the older serializers drop.
+     *
+     * @return the converted JSON, or null if there is nothing to keep (convert as usual)
+     */
+    public static @Nullable JsonElement convertKeepingColors(final @Nullable JsonElement json, final SerializerVersion to, final int features) {
+        return convertKeepingColors(json, to, features, null);
+    }
+
+    /**
+     * @param prepare applied to the copy that is serialized, like the stock conversion does (hover events)
+     */
+    public static @Nullable JsonElement convertKeepingColors(final @Nullable JsonElement json, final SerializerVersion to, final int features,
+                                                             final java.util.function.@Nullable Consumer<TextComponent> prepare) {
+        if (json == null || (features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX | EaglerModern.SHADOW_COLOR)) == 0
+            || !hasHexColor(json) && !hasShadowColor(json)) {
+            return null;
+        }
+        final TextComponent component;
+        try {
+            component = jsonToComponent(json);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        if (component == null) {
+            return null;
+        }
+        final TextComponent downgraded = component.copy();
+        downgrade(downgraded);
+        if (prepare != null) {
+            prepare.accept(downgraded);
+        }
+        final JsonElement converted = to.toJson(downgraded);
+        int keep = 0;
+        if ((features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) != 0) {
+            keep |= EaglerModern.HEX_JSON;
+        }
+        if ((features & (EaglerModern.SHADOW_COLOR | EaglerModern.LEGACY_HEX)) != 0) {
+            keep |= EaglerModern.SHADOW_COLOR;
+        }
+        restoreStyle(component, converted, keep);
+        return converted;
+    }
+
+    /**
+     * @return true if the JSON text holds a {@code shadow_color} anywhere
+     */
+    public static boolean hasShadowColor(final @Nullable JsonElement json) {
+        if (json instanceof JsonObject object) {
+            if (object.has(SHADOW_COLOR_KEY)) {
+                return true;
+            }
+            for (final Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if ((entry.getValue().isJsonObject() || entry.getValue().isJsonArray()) && hasShadowColor(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (json instanceof JsonArray array) {
+            for (final JsonElement element : array) {
+                if (hasShadowColor(element)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return true if the JSON text holds a {@code #RRGGBB} color anywhere
+     */
+    public static boolean hasHexColor(final @Nullable JsonElement json) {
+        if (json instanceof JsonObject object) {
+            if (object.get("color") instanceof JsonPrimitive color && color.isString()) {
+                final String value = color.getAsString();
+                if (!value.isEmpty() && value.charAt(0) == '#') {
+                    return true;
+                }
+            }
+            for (final Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if ((entry.getValue().isJsonObject() || entry.getValue().isJsonArray()) && hasHexColor(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (json instanceof JsonArray array) {
+            for (final JsonElement element : array) {
+                if (hasHexColor(element)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The stock legacy conversion of JSON text that may still hold hex colors: they become the closest legacy color,
+     * as ViaBackwards' 1.16 -> 1.15.2 rewriter would have made them.
+     */
+    public static String jsonToStockLegacy(final JsonElement json) {
         TextComponent component;
         try {
             component = SerializerVersion.V1_16.toComponent(json);
@@ -329,10 +534,8 @@ public final class EaglerModernText {
         if (component == null) {
             return "";
         }
-        if (shadowCodes) {
-            copyShadowColors(json, component);
-        }
-        return toLegacy(component, shadowCodes);
+        downgrade(component);
+        return component.asLegacyFormatString();
     }
 
     private static void copyShadowColors(final JsonElement json, final TextComponent component) {
@@ -393,6 +596,31 @@ public final class EaglerModernText {
         final LegacyWriter writer = new LegacyWriter(shadowCodes);
         writer.write(component, new Style());
         return writer.builder.toString();
+    }
+
+    /**
+     * Cuts a legacy string to {@code limit} characters without leaving a broken formatting code at the end (a lone
+     * {@code §}, or a {@code §x}/{@code §y} sequence missing digits).
+     */
+    public static String cutLegacy(final String legacy, final int limit) {
+        if (legacy.length() <= limit) {
+            return legacy;
+        }
+        String cut = legacy.substring(0, limit);
+        // Find the last sequence start and drop it if incomplete
+        for (int i = Math.max(0, cut.length() - 18); i < cut.length() - 1; i++) {
+            if (cut.charAt(i) == SECTION && (cut.charAt(i + 1) == 'x' || cut.charAt(i + 1) == 'y')) {
+                final int needed = 2 + (cut.charAt(i + 1) == 'x' ? 12 : 16);
+                if (cut.length() - i < needed) {
+                    cut = cut.substring(0, i);
+                    break;
+                }
+            }
+        }
+        if (!cut.isEmpty() && cut.charAt(cut.length() - 1) == SECTION) {
+            cut = cut.substring(0, cut.length() - 1);
+        }
+        return cut;
     }
 
     /**

@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The shared helpers ViaBackwards and ViaRewind call, gated on the features of the connection whose packet is being
@@ -73,8 +74,77 @@ class EaglerModernHooksTest extends PlatformTestBase {
         assertEquals("§x§5§5§f§f§a§aLobby", withPacket(capable, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(JsonParser.parseString(json))));
         final String stockLegacy = ComponentUtil.jsonToLegacy(json);
         assertEquals(stockLegacy, withPacket(stock, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(json)));
-        // Team text goes through ViaBackwards' color cleanup, which would mangle §x: stock unless the fork asks
-        assertEquals(stockLegacy, withPacket(capable, ClientboundPackets1_13.SET_PLAYER_TEAM, () -> ComponentUtil.jsonToLegacy(json)));
+        // Team text goes through ViaBackwards' color cleanup, which would mangle §x: the closest legacy color, like
+        // stock after ViaBackwards' 1.16 flattening, unless the fork asks
+        final String flattened = ComponentUtil.jsonToLegacy("{\"text\":\"Lobby\",\"color\":\"green\"}");
+        assertEquals(flattened, withPacket(capable, ClientboundPackets1_13.SET_PLAYER_TEAM, () -> ComponentUtil.jsonToLegacy(json)));
+        final UserConnection hexJsonOnly = EaglerModernTest.user(ProtocolVersion.v1_12_2, UUID.randomUUID());
+        EaglerModern.set(hexJsonOnly.getProtocolInfo().getUuid(), 1, EaglerModern.HEX_JSON);
+        assertEquals(flattened, withPacket(hexJsonOnly, ClientboundPackets1_13.SET_ENTITY_DATA, () -> ComponentUtil.jsonToLegacy(json)));
+    }
+
+    @Test
+    void oldSerializersFlattenKeptHexColors() {
+        final JsonElement json = JsonParser.parseString("{\"text\":\"Lore\",\"color\":\"#ffaa01\"}");
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        // ViaBackwards 1.14 -> 1.13.2 reads lore with the 1.12 serializer, which has no hex colors
+        assertEquals("§6Lore", withPacket(capable, ClientboundPackets1_13.CONTAINER_SET_CONTENT,
+            () -> com.viaversion.viaversion.util.SerializerVersion.V1_12.toComponent(json).asLegacyFormatString()));
+    }
+
+    @Test
+    void oldSerializerConversionsKeepHexAndShadow() {
+        // ViaBackwards 1.12 -> 1.11.1 re-serializes titles with the 1.12 and 1.9 serializers
+        final String json = "{\"text\":\"T\",\"color\":\"#123456\",\"shadow_color\":-16777216}";
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON | EaglerModern.SHADOW_COLOR);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_8, player);
+        final JsonObject kept = withPacket(capable, ClientboundPackets1_13.SET_TITLES, () -> ComponentUtil.convertJsonOrEmpty(json,
+            com.viaversion.viaversion.util.SerializerVersion.V1_12, com.viaversion.viaversion.util.SerializerVersion.V1_9)).getAsJsonObject();
+        assertEquals("#123456", kept.get("color").getAsString());
+        assertEquals(-16777216, kept.get("shadow_color").getAsInt());
+
+        final JsonObject stock = ComponentUtil.convertJsonOrEmpty(json, com.viaversion.viaversion.util.SerializerVersion.V1_12,
+            com.viaversion.viaversion.util.SerializerVersion.V1_9).getAsJsonObject();
+        assertNull(stock.get("shadow_color"));
+        assertNull(stock.get("color"));
+    }
+
+    @Test
+    void hoverEventsConvertLikeStock() {
+        // ViaBackwards 1.16 -> 1.15.2 converts nodes with hover events from the 1.16 to the 1.15 format
+        final String json = "{\"text\":\"item\",\"color\":\"#123456\",\"hoverEvent\":{\"action\":\"show_text\",\"contents\":{\"text\":\"tip\",\"color\":\"#abcdef\"}}}";
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        final JsonObject kept = withPacket(capable, ClientboundPackets1_13.CHAT, () -> ComponentUtil.convertJson(JsonParser.parseString(json),
+            com.viaversion.viaversion.util.SerializerVersion.V1_16, com.viaversion.viaversion.util.SerializerVersion.V1_15)).getAsJsonObject();
+        final JsonObject stock = ComponentUtil.convertJson(JsonParser.parseString(json.replace("#123456", "dark_aqua").replace("#abcdef", "aqua")),
+            com.viaversion.viaversion.util.SerializerVersion.V1_16, com.viaversion.viaversion.util.SerializerVersion.V1_15).getAsJsonObject();
+        assertEquals("#123456", kept.get("color").getAsString());
+        assertEquals(stock.getAsJsonObject("hoverEvent").keySet(), kept.getAsJsonObject("hoverEvent").keySet());
+        assertTrue(kept.getAsJsonObject("hoverEvent").toString().contains("#abcdef"), kept.toString());
+    }
+
+    @Test
+    void serverboundTextStaysStock() {
+        EaglerModern.set(player, 1, EaglerModern.LEGACY_HEX);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        final PacketWrapper previous = EaglerModern.enter(PacketWrapper.create(
+            com.viaversion.viaversion.protocols.v1_12_2to1_13.packet.ServerboundPackets1_13.SIGN_UPDATE, capable));
+        try {
+            assertEquals(0, EaglerModern.currentFeatures());
+        } finally {
+            EaglerModern.exit(previous);
+        }
+        assertEquals(EaglerModern.LEGACY_HEX, withPacket(capable, ClientboundPackets1_13.CHAT, EaglerModern::currentFeatures));
+    }
+
+    @Test
+    void flatteningMatchesViaBackwards() {
+        // Values from ViaBackwards' TranslatableRewriter1_16 metric (ties go to the earlier color)
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GREEN, EaglerModernText.closestLegacyColor(0x55ffaa));
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GOLD, EaglerModernText.closestLegacyColor(0xffaa01));
+        assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.RED, EaglerModernText.closestLegacyColor(0xff5555));
     }
 
     @Test
