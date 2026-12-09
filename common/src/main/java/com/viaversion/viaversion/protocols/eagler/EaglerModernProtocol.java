@@ -362,7 +362,7 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
             switch (field) {
                 case 0 -> {
                     if (value instanceof Tag text) {
-                        field(payload, 20).string(EaglerModernClientText.text(text, EaglerModern.features(user)));
+                        field(payload, 20).string(EaglerModernClientText.text(text, user));
                         return true;
                     }
                 }
@@ -603,7 +603,7 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         wrapper.passthrough(Types.VAR_INT); // Render type
         final EaglerModernPayload payload = new EaglerModernPayload();
         payload.type(EaglerModernPayload.OBJECTIVE_FORMAT).string(objective);
-        writeNumberFormat(wrapper, payload, EaglerModern.features(wrapper.user()));
+        writeNumberFormat(wrapper, payload);
         sendAfter(wrapper, payload);
     }
 
@@ -612,7 +612,6 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         if (!tracker.has(EaglerModern.SCORE_FORMAT)) {
             return;
         }
-        final int features = EaglerModern.features(wrapper.user());
         final String owner = wrapper.passthrough(Types.STRING);
         final String objective = wrapper.passthrough(Types.STRING);
         wrapper.passthrough(Types.VAR_INT); // Score
@@ -620,11 +619,11 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         final EaglerModernPayload payload = new EaglerModernPayload();
         payload.type(EaglerModernPayload.SCORE).string(objective).string(owner).bool(display != null);
         if (display != null) {
-            payload.string(EaglerModernClientText.text(display, features));
+            payload.string(EaglerModernClientText.text(display, wrapper.user()));
         }
         final int formatFlag = payload.writerIndex();
         payload.bool(true);
-        if (!writeNumberFormat(wrapper, payload, features)) {
+        if (!writeNumberFormat(wrapper, payload)) {
             payload.truncate(formatFlag);
             payload.bool(false);
         }
@@ -636,7 +635,7 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
      *
      * @return false if the server sent none (written as default)
      */
-    private static boolean writeNumberFormat(final PacketWrapper wrapper, final EaglerModernPayload payload, final int features) {
+    private static boolean writeNumberFormat(final PacketWrapper wrapper, final EaglerModernPayload payload) {
         if (!wrapper.passthrough(Types.BOOLEAN)) {
             payload.u8(0);
             return false;
@@ -644,8 +643,8 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         final int type = wrapper.passthrough(Types.VAR_INT);
         switch (type) {
             case 0 -> payload.u8(1); // Blank
-            case 1 -> payload.u8(2).string(EaglerModernClientText.style(wrapper.passthrough(Types.TRUSTED_TAG), features)); // Styled
-            case 2 -> payload.u8(3).string(EaglerModernClientText.text(wrapper.passthrough(Types.TRUSTED_TAG), features)); // Fixed
+            case 1 -> payload.u8(2).string(EaglerModernClientText.style(wrapper.passthrough(Types.TRUSTED_TAG), wrapper.user())); // Styled
+            case 2 -> payload.u8(3).string(EaglerModernClientText.text(wrapper.passthrough(Types.TRUSTED_TAG), wrapper.user())); // Fixed
             default -> payload.u8(0);
         }
         return true;
@@ -688,14 +687,13 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
         if (!tracker.legacyClient() || !tracker.has(EaglerModern.BOSS_BAR)) {
             return;
         }
-        final int features = EaglerModern.features(wrapper.user());
         final UUID uuid = wrapper.read(Types.UUID);
         final int action = wrapper.read(Types.VAR_INT);
         final EaglerModernPayload payload = new EaglerModernPayload();
         payload.type(EaglerModernPayload.BOSS_BAR).uuid(uuid).u8(action);
         switch (action) {
             case 0 -> {
-                payload.string(EaglerModernClientText.text(wrapper.read(Types.TRUSTED_TAG), features));
+                payload.string(EaglerModernClientText.text(wrapper.read(Types.TRUSTED_TAG), wrapper.user()));
                 payload.f32(wrapper.read(Types.FLOAT));
                 payload.varInt(wrapper.read(Types.VAR_INT)); // Color
                 payload.varInt(wrapper.read(Types.VAR_INT)); // Overlay
@@ -704,7 +702,7 @@ public final class EaglerModernProtocol extends AbstractProtocol<ClientboundPack
             case 1 -> {
             }
             case 2 -> payload.f32(wrapper.read(Types.FLOAT));
-            case 3 -> payload.string(EaglerModernClientText.text(wrapper.read(Types.TRUSTED_TAG), features));
+            case 3 -> payload.string(EaglerModernClientText.text(wrapper.read(Types.TRUSTED_TAG), wrapper.user()));
             case 4 -> {
                 payload.varInt(wrapper.read(Types.VAR_INT));
                 payload.varInt(wrapper.read(Types.VAR_INT));

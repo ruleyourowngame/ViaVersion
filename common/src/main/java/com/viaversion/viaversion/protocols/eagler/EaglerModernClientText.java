@@ -28,7 +28,11 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.eagler.EaglerModern;
+import com.viaversion.viaversion.eagler.EaglerModernText;
+import com.viaversion.viaversion.libs.mcstructs.text.Style;
+import com.viaversion.viaversion.util.SerializerVersion;
 import com.viaversion.viaversion.util.ComponentUtil;
 import java.util.Map;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -38,9 +42,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * {@code eagler:modern} messages. Keeps {@code #RRGGBB} only for {@link EaglerModern#HEX_JSON} clients (others get the
  * nearest legacy color) and {@code shadow_color} only for {@link EaglerModern#SHADOW_COLOR} clients.
  * <p>
- * Temporary local equivalent of the via-text helper's {@code EaglerModernText} client JSON converter: these messages
- * never pass through the protocols that normally downgrade text, so they need their own pass. Replace with the shared
- * converter once both land.
+ * These messages never pass through the protocols that normally downgrade text, so they get their own pass: the shared
+ * {@link EaglerModernText} converter, with a small local fallback for text it cannot read.
  */
 final class EaglerModernClientText {
     private static final String[] NAMES = {
@@ -60,7 +63,18 @@ final class EaglerModernClientText {
      * @param features the client's feature bits
      * @return client JSON text
      */
-    static String text(final @Nullable Tag tag, final int features) {
+    static String text(final @Nullable Tag tag, final UserConnection user) {
+        final int features = EaglerModern.features(user);
+        if (tag != null) {
+            try {
+                final JsonElement json = EaglerModernText.toClientJson(tag, features, user.getProtocolInfo().protocolVersion());
+                if (json != null) {
+                    return json.toString();
+                }
+            } catch (final RuntimeException ignored) {
+                // Fall back to the local conversion below
+            }
+        }
         final JsonElement json = tag == null ? null : ComponentUtil.tagToJson(tag);
         if (json == null) {
             return "{\"text\":\"\"}";
@@ -73,8 +87,19 @@ final class EaglerModernClientText {
      * @param features the client's feature bits
      * @return a style-only JSON object
      */
-    static String style(final @Nullable Tag tag, final int features) {
-        // A style-only compound is not a text component, so it is converted field by field
+    static String style(final @Nullable Tag tag, final UserConnection user) {
+        final int features = EaglerModern.features(user);
+        if (tag instanceof CompoundTag compound) {
+            try {
+                // A style-only compound is no text component: give it empty text to read its style
+                final CompoundTag withText = compound.copy();
+                withText.putString("text", "");
+                final Style style = SerializerVersion.V1_21_6.toComponent(withText).getStyle();
+                return EaglerModernText.styleToClientJson(style, features, user.getProtocolInfo().protocolVersion()).toString();
+            } catch (final RuntimeException ignored) {
+                // Fall back to the field by field conversion below
+            }
+        }
         final JsonObject in = new JsonObject();
         if (tag instanceof CompoundTag compound) {
             for (final Map.Entry<String, Tag> entry : compound.entrySet()) {

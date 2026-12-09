@@ -129,7 +129,7 @@ class EaglerModernProtocolTest extends PlatformTestBase {
             b.writeByte(15).writeByte(0x20);
             b.writeByte(7).writeByte(3);
             b.writeByte(20);
-            Types.STRING.write(b, "{\"text\":\"Hi\",\"color\":\"#ff8800\"}");
+            Types.STRING.write(b, clientJson(text, EaglerModern.DISPLAY_ENTITIES | EaglerModern.HEX_JSON, ProtocolVersion.v1_8));
             b.writeByte(24).writeByte(1);
             b.writeByte(0xFF);
         }), user.nextPayload(0x3F));
@@ -283,7 +283,7 @@ class EaglerModernProtocolTest extends PlatformTestBase {
             b.writeByte(0x10);
             Types.STRING.write(b, "sidebar");
             b.writeByte(2);
-            Types.STRING.write(b, "{\"color\":\"gold\",\"bold\":true}"); // No HEX_JSON: nearest legacy color
+            Types.STRING.write(b, "{\"bold\":true,\"color\":\"gold\"}"); // No HEX_JSON: nearest legacy color
         }), user.nextPayload(0x18));
 
         final ByteBuf score = packet(ClientboundPackets26_3.SET_SCORE, buf -> {
@@ -303,10 +303,10 @@ class EaglerModernProtocolTest extends PlatformTestBase {
             Types.STRING.write(b, "sidebar");
             Types.STRING.write(b, "Steve");
             b.writeBoolean(true);
-            Types.STRING.write(b, "{\"text\":\"Kills\"}");
+            Types.STRING.write(b, clientJson(new StringTag("Kills"), EaglerModern.SCORE_FORMAT, ProtocolVersion.v1_12_2));
             b.writeBoolean(true);
             b.writeByte(3);
-            Types.STRING.write(b, "{\"text\":\"12 kills\"}");
+            Types.STRING.write(b, clientJson(new StringTag("12 kills"), EaglerModern.SCORE_FORMAT, ProtocolVersion.v1_12_2));
         }), user.nextPayload(0x18));
 
         final ByteBuf blankScore = packet(ClientboundPackets26_3.SET_SCORE, buf -> {
@@ -355,7 +355,7 @@ class EaglerModernProtocolTest extends PlatformTestBase {
             b.writeByte(0x20);
             Types.UUID.write(b, ENTITY_UUID);
             b.writeByte(0);
-            Types.STRING.write(b, "{\"text\":\"Boss\"}");
+            Types.STRING.write(b, clientJson(new StringTag("Boss"), EaglerModern.BOSS_BAR, ProtocolVersion.v1_8));
             b.writeFloat(0.5F);
             Types.VAR_INT.writePrimitive(b, 1);
             Types.VAR_INT.writePrimitive(b, 2);
@@ -477,6 +477,10 @@ class EaglerModernProtocolTest extends PlatformTestBase {
     }
 
     // Harness
+
+    private static String clientJson(final com.viaversion.nbt.tag.Tag text, final int features, final ProtocolVersion version) {
+        return com.viaversion.viaversion.eagler.EaglerModernText.toClientJson(text, features, version).toString();
+    }
 
     private static EntityDataTypes26_3 types() {
         return VersionedTypes.V26_3.entityDataTypes;
