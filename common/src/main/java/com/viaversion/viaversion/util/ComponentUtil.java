@@ -22,10 +22,15 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonIOException;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.eagler.EaglerModern;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.eagler.EaglerModernText;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
@@ -40,6 +45,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.stringformat.handling.Deser
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.logging.Level;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -153,6 +159,45 @@ public final class ComponentUtil {
     }
 
     public static @Nullable JsonElement tagToJson(@Nullable final Tag tag) {
+        // Arch start - EaglerModern clients keep shadow_color
+        if (keepsShadow(tag)) {
+            return EaglerModernText.copyShadowColors(tag, tagToJsonStock(tag));
+        }
+        return tagToJsonStock(tag);
+    }
+
+    private static boolean keepsShadow(@Nullable final Tag tag) {
+        return tag != null && (EaglerModern.currentFeatures() & (EaglerModern.SHADOW_COLOR | EaglerModern.LEGACY_HEX)) != 0
+            && EaglerModernText.hasShadowColor(tag);
+    }
+
+    /**
+     * @return a legacy conversion for a client whose JSON may still hold hex colors, or null for the stock one
+     */
+    private static @Nullable String eaglerLegacy(final JsonElement value) {
+        final int features = EaglerModern.currentFeatures();
+        if ((features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) == 0) {
+            return null;
+        }
+        // Hex colors were kept past ViaBackwards' 1.16 -> 1.15.2 flattening: write them as §x, or flatten them here
+        return keepsLegacyHex(features) ? EaglerModernText.jsonToLegacy(value, true) : EaglerModernText.jsonToStockLegacy(value);
+    }
+
+    private static boolean keepsLegacyHex(final int features) {
+        if ((features & EaglerModern.LEGACY_HEX) == 0) {
+            return false;
+        }
+        // ViaBackwards cuts team and objective text with a helper that would mangle §x; it gets stock text unless
+        // the fork asks for hex itself
+        final PacketWrapper wrapper = EaglerModern.current();
+        final PacketType type = wrapper != null ? wrapper.getPacketType() : null;
+        return type == null || !LEGACY_TEAM_PACKETS.contains(type.getName());
+    }
+
+    private static final Set<String> LEGACY_TEAM_PACKETS = Set.of("SET_PLAYER_TEAM", "SET_OBJECTIVE");
+
+    private static @Nullable JsonElement tagToJsonStock(@Nullable final Tag tag) {
+        // Arch end
         try {
             // Arch start
             final TagCacheKey key = tag != null && ConversionCache.ENABLED ? TagCacheKey.probe(tag) : null;
@@ -224,6 +269,16 @@ public final class ComponentUtil {
     }
 
     public static @Nullable String tagToJsonString(@Nullable final Tag tag) {
+        // Arch start - EaglerModern clients keep shadow_color
+        if (keepsShadow(tag)) {
+            final String json = tagToJsonStringStock(tag);
+            return json != null ? EaglerModernText.copyShadowColors(tag, JsonParser.parseString(json)).toString() : null;
+        }
+        return tagToJsonStringStock(tag);
+    }
+
+    private static @Nullable String tagToJsonStringStock(@Nullable final Tag tag) {
+        // Arch end
         try {
             // Arch start
             final TagCacheKey key = tag != null && ConversionCache.ENABLED ? TagCacheKey.probe(tag) : null;
@@ -266,15 +321,61 @@ public final class ComponentUtil {
     }
 
     public static @Nullable JsonElement convertJson(@Nullable final JsonElement element, final SerializerVersion from, final SerializerVersion to) {
+        // Arch start - EaglerModern clients keep hex and shadow colors through old serializers
+        final JsonElement eagler = eaglerConvert(element, from, to);
+        if (eagler != null) {
+            return eagler;
+        }
+        // Arch end
         return element != null ? convert(from, to, from.toComponent(element)) : null;
     }
 
     public static @Nullable JsonElement convertJson(@Nullable final String json, final SerializerVersion from, final SerializerVersion to) {
+        // Arch start
+        if (json != null && EaglerModern.currentFeatures() != 0) {
+            try {
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), from, to);
+                if (eagler != null) {
+                    return eagler;
+                }
+            } catch (final RuntimeException ignored) {
+                // Not JSON: convert as usual
+            }
+        }
+        // Arch end
         return json != null ? convert(from, to, from.toComponent(json)) : null;
     }
 
+    // Arch start
+    private static @Nullable JsonElement eaglerConvert(@Nullable final JsonElement element, final SerializerVersion from, final SerializerVersion to) {
+        final int features = EaglerModern.currentFeatures();
+        if (features == 0 || element == null) {
+            return null;
+        }
+        try {
+            return EaglerModernText.convertKeepingColors(element, to, features, component -> {
+                if (from.ordinal() >= SerializerVersion.V1_16.ordinal() && to.ordinal() < SerializerVersion.V1_16.ordinal()) {
+                    component.forEach(c -> convertHoverToLegacy(to, c));
+                }
+            });
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+    // Arch end
+
     public static @Nullable JsonElement convertJsonOrEmpty(@Nullable final String json, final SerializerVersion from, final SerializerVersion to) {
         // Arch start
+        if (json != null && EaglerModern.currentFeatures() != 0) {
+            try {
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), from, to);
+                if (eagler != null) {
+                    return eagler;
+                }
+            } catch (final RuntimeException ignored) {
+                // Not JSON: convert as usual
+            }
+        }
         if (json != null && cacheable(json)) {
             return JSON_OR_EMPTY.get(new VersionedInput(json, from, to), input -> convertJsonOrEmptyUncached(json, from, to)).deepCopy();
         }
@@ -368,6 +469,12 @@ public final class ComponentUtil {
 
     public static String jsonToLegacy(final String value) {
         // Arch start
+        if (EaglerModern.currentFeatures() != 0) {
+            final String legacy = eaglerLegacy(JsonParser.parseString(value));
+            if (legacy != null) {
+                return legacy;
+            }
+        }
         if (cacheable(value)) {
             return JSON_STRING_TO_LEGACY.get(value, ComponentUtil::jsonStringToLegacyUncached);
         }
@@ -381,6 +488,10 @@ public final class ComponentUtil {
 
     public static String jsonToLegacy(final JsonElement value) {
         // Arch start
+        final String eaglerLegacy = eaglerLegacy(value);
+        if (eaglerLegacy != null) {
+            return eaglerLegacy;
+        }
         final String key = ConversionCache.ENABLED ? boundedJson(value) : null;
         if (key != null) {
             return JSON_TO_LEGACY.get(key, ignored -> jsonToLegacyUncached(value));
