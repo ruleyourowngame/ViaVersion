@@ -321,15 +321,57 @@ public final class ComponentUtil {
     }
 
     public static @Nullable JsonElement convertJson(@Nullable final JsonElement element, final SerializerVersion from, final SerializerVersion to) {
+        // Arch start - EaglerModern clients keep hex and shadow colors through old serializers
+        final JsonElement eagler = eaglerConvert(element, to);
+        if (eagler != null) {
+            return eagler;
+        }
+        // Arch end
         return element != null ? convert(from, to, from.toComponent(element)) : null;
     }
 
     public static @Nullable JsonElement convertJson(@Nullable final String json, final SerializerVersion from, final SerializerVersion to) {
+        // Arch start
+        if (json != null && EaglerModern.currentFeatures() != 0) {
+            try {
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), to);
+                if (eagler != null) {
+                    return eagler;
+                }
+            } catch (final RuntimeException ignored) {
+                // Not JSON: convert as usual
+            }
+        }
+        // Arch end
         return json != null ? convert(from, to, from.toComponent(json)) : null;
     }
 
+    // Arch start
+    private static @Nullable JsonElement eaglerConvert(@Nullable final JsonElement element, final SerializerVersion to) {
+        final int features = EaglerModern.currentFeatures();
+        if (features == 0 || element == null) {
+            return null;
+        }
+        try {
+            return EaglerModernText.convertKeepingColors(element, to, features);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+    // Arch end
+
     public static @Nullable JsonElement convertJsonOrEmpty(@Nullable final String json, final SerializerVersion from, final SerializerVersion to) {
         // Arch start
+        if (json != null && EaglerModern.currentFeatures() != 0) {
+            try {
+                final JsonElement eagler = eaglerConvert(JsonParser.parseString(json), to);
+                if (eagler != null) {
+                    return eagler;
+                }
+            } catch (final RuntimeException ignored) {
+                // Not JSON: convert as usual
+            }
+        }
         if (json != null && cacheable(json)) {
             return JSON_OR_EMPTY.get(new VersionedInput(json, from, to), input -> convertJsonOrEmptyUncached(json, from, to)).deepCopy();
         }

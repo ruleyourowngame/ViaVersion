@@ -93,6 +93,23 @@ class EaglerModernHooksTest extends PlatformTestBase {
     }
 
     @Test
+    void oldSerializerConversionsKeepHexAndShadow() {
+        // ViaBackwards 1.12 -> 1.11.1 re-serializes titles with the 1.12 and 1.9 serializers
+        final String json = "{\"text\":\"T\",\"color\":\"#123456\",\"shadow_color\":-16777216}";
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON | EaglerModern.SHADOW_COLOR);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_8, player);
+        final JsonObject kept = withPacket(capable, ClientboundPackets1_13.SET_TITLES, () -> ComponentUtil.convertJsonOrEmpty(json,
+            com.viaversion.viaversion.util.SerializerVersion.V1_12, com.viaversion.viaversion.util.SerializerVersion.V1_9)).getAsJsonObject();
+        assertEquals("#123456", kept.get("color").getAsString());
+        assertEquals(-16777216, kept.get("shadow_color").getAsInt());
+
+        final JsonObject stock = ComponentUtil.convertJsonOrEmpty(json, com.viaversion.viaversion.util.SerializerVersion.V1_12,
+            com.viaversion.viaversion.util.SerializerVersion.V1_9).getAsJsonObject();
+        assertNull(stock.get("shadow_color"));
+        assertNull(stock.get("color"));
+    }
+
+    @Test
     void flatteningMatchesViaBackwards() {
         // Values from ViaBackwards' TranslatableRewriter1_16 metric (ties go to the earlier color)
         assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GREEN, EaglerModernText.closestLegacyColor(0x55ffaa));

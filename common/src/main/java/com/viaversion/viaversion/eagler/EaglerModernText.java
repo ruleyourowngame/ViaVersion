@@ -407,6 +407,64 @@ public final class EaglerModernText {
     }
 
     /**
+     * Converts JSON text between serializer versions like {@code ComponentUtil#convertJson}, but keeps hex colors
+     * (for {@link EaglerModern#HEX_JSON}/{@link EaglerModern#LEGACY_HEX}) and {@code shadow_color} (for
+     * {@link EaglerModern#SHADOW_COLOR}/{@link EaglerModern#LEGACY_HEX}), which the older serializers drop.
+     *
+     * @return the converted JSON, or null if there is nothing to keep (convert as usual)
+     */
+    public static @Nullable JsonElement convertKeepingColors(final @Nullable JsonElement json, final SerializerVersion to, final int features) {
+        if (json == null || (features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX | EaglerModern.SHADOW_COLOR)) == 0
+            || !hasHexColor(json) && !hasShadowColor(json)) {
+            return null;
+        }
+        final TextComponent component;
+        try {
+            component = jsonToComponent(json);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        if (component == null) {
+            return null;
+        }
+        final TextComponent downgraded = component.copy();
+        downgrade(downgraded);
+        final JsonElement converted = to.toJson(downgraded);
+        int keep = 0;
+        if ((features & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) != 0) {
+            keep |= EaglerModern.HEX_JSON;
+        }
+        if ((features & (EaglerModern.SHADOW_COLOR | EaglerModern.LEGACY_HEX)) != 0) {
+            keep |= EaglerModern.SHADOW_COLOR;
+        }
+        restoreStyle(component, converted, keep);
+        return converted;
+    }
+
+    /**
+     * @return true if the JSON text holds a {@code shadow_color} anywhere
+     */
+    public static boolean hasShadowColor(final @Nullable JsonElement json) {
+        if (json instanceof JsonObject object) {
+            if (object.has(SHADOW_COLOR_KEY)) {
+                return true;
+            }
+            for (final Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if ((entry.getValue().isJsonObject() || entry.getValue().isJsonArray()) && hasShadowColor(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (json instanceof JsonArray array) {
+            for (final JsonElement element : array) {
+                if (hasShadowColor(element)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * @return true if the JSON text holds a {@code #RRGGBB} color anywhere
      */
     public static boolean hasHexColor(final @Nullable JsonElement json) {
