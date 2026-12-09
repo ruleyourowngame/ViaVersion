@@ -19,6 +19,8 @@ package com.viaversion.viaversion.util;
 
 import com.google.gson.JsonElement;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.eagler.EaglerModern;
+import com.viaversion.viaversion.eagler.EaglerModernText;
 import com.viaversion.viaversion.libs.mcstructs.snbt.SNbt;
 import com.viaversion.viaversion.libs.mcstructs.snbt.exceptions.SNbtDeserializeException;
 import com.viaversion.viaversion.libs.mcstructs.snbt.exceptions.SNbtSerializeException;
@@ -86,6 +88,15 @@ public enum SerializerVersion {
     }
 
     public TextComponent toComponent(final JsonElement json) {
+        // Arch start - an EaglerModern client's text keeps hex colors past ViaBackwards' 1.16 -> 1.15.2 step; the
+        // older serializers would drop them, so give them the closest legacy color as the stock chain does
+        if (ordinal() < V1_16.ordinal() && (EaglerModern.currentFeatures() & (EaglerModern.HEX_JSON | EaglerModern.LEGACY_HEX)) != 0) {
+            final TextComponent flattened = EaglerModernText.flattenedComponent(json);
+            if (flattened != null) {
+                return flattened;
+            }
+        }
+        // Arch end
         return jsonSerializer.deserialize(json);
     }
 

@@ -364,19 +364,72 @@ public final class EaglerModernText {
      * @return the legacy string with {@code §x} hex colors
      */
     public static String jsonToLegacy(final JsonElement json, final boolean shadowCodes) {
+        final TextComponent component = jsonToComponent(json);
+        return component != null ? toLegacy(component, shadowCodes) : "";
+    }
+
+    /**
+     * Reads pre-1.20.3 JSON text that may hold hex colors and {@code shadow_color}.
+     */
+    public static @Nullable TextComponent jsonToComponent(final JsonElement json) {
         TextComponent component;
         try {
             component = SerializerVersion.V1_16.toComponent(json);
         } catch (final RuntimeException e) {
             component = SerializerVersion.V1_12.toComponent(json);
         }
-        if (component == null) {
-            return "";
-        }
-        if (shadowCodes) {
+        if (component != null) {
             copyShadowColors(json, component);
         }
-        return toLegacy(component, shadowCodes);
+        return component;
+    }
+
+    /**
+     * Reads JSON text that may hold hex colors with the closest legacy colors in their place, for the pre-1.16
+     * serializers ViaBackwards uses after its 1.16 -> 1.15.2 step.
+     *
+     * @return the component, or null if the JSON holds no hex color (read it as usual)
+     */
+    public static @Nullable TextComponent flattenedComponent(final JsonElement json) {
+        if (!hasHexColor(json)) {
+            return null;
+        }
+        final TextComponent component;
+        try {
+            component = SerializerVersion.V1_16.toComponent(json);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        if (component != null) {
+            downgrade(component);
+        }
+        return component;
+    }
+
+    /**
+     * @return true if the JSON text holds a {@code #RRGGBB} color anywhere
+     */
+    public static boolean hasHexColor(final @Nullable JsonElement json) {
+        if (json instanceof JsonObject object) {
+            if (object.get("color") instanceof JsonPrimitive color && color.isString()) {
+                final String value = color.getAsString();
+                if (!value.isEmpty() && value.charAt(0) == '#') {
+                    return true;
+                }
+            }
+            for (final Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if ((entry.getValue().isJsonObject() || entry.getValue().isJsonArray()) && hasHexColor(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (json instanceof JsonArray array) {
+            for (final JsonElement element : array) {
+                if (hasHexColor(element)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

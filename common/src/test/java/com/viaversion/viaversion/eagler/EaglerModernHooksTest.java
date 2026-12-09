@@ -83,6 +83,16 @@ class EaglerModernHooksTest extends PlatformTestBase {
     }
 
     @Test
+    void oldSerializersFlattenKeptHexColors() {
+        final JsonElement json = JsonParser.parseString("{\"text\":\"Lore\",\"color\":\"#ffaa01\"}");
+        EaglerModern.set(player, 1, EaglerModern.HEX_JSON);
+        final UserConnection capable = EaglerModernTest.user(ProtocolVersion.v1_12_2, player);
+        // ViaBackwards 1.14 -> 1.13.2 reads lore with the 1.12 serializer, which has no hex colors
+        assertEquals("§6Lore", withPacket(capable, ClientboundPackets1_13.CONTAINER_SET_CONTENT,
+            () -> com.viaversion.viaversion.util.SerializerVersion.V1_12.toComponent(json).asLegacyFormatString()));
+    }
+
+    @Test
     void flatteningMatchesViaBackwards() {
         // Values from ViaBackwards' TranslatableRewriter1_16 metric (ties go to the earlier color)
         assertEquals(com.viaversion.viaversion.libs.mcstructs.text.TextFormatting.GREEN, EaglerModernText.closestLegacyColor(0x55ffaa));
