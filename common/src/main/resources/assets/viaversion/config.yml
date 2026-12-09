@@ -84,6 +84,11 @@ velocity-servers: {}
 arch-proxy-translation: false
 arch-proxy-translation-servers: {}
 #
+# ArchMC: Eaglercraft 1.8 and 1.12.2 clients that declare modern features (eagler_modern profile data, read from
+# EaglerXServer) keep hex/shadow colors and long team text, and get eagler:modern messages for displays, number formats
+# and 1.8 boss bars. false gives everyone stock behavior.
+eagler-modern: true
+#
 #----------------------------------------------------------#
 #                  GLOBAL PACKET LIMITER                   #
 #----------------------------------------------------------#

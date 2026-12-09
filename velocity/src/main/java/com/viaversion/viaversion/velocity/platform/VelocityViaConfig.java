@@ -17,6 +17,7 @@
  */
 package com.viaversion.viaversion.velocity.platform;
 
+import com.viaversion.viaversion.api.eagler.EaglerModern;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.configuration.AbstractViaConfig;
 import java.io.File;
@@ -37,6 +38,7 @@ public class VelocityViaConfig extends AbstractViaConfig {
     private Map<String, Integer> velocityServerProtocols;
     private boolean archProxyTranslation;
     private List<Map.Entry<Pattern, ProtocolVersion>> archTranslatedServers = List.of();
+    private boolean eaglerModern;
 
     public VelocityViaConfig(File folder, Logger logger) {
         super(new File(folder, "config.yml"), logger);
@@ -50,6 +52,8 @@ public class VelocityViaConfig extends AbstractViaConfig {
         velocityServerProtocols = get("velocity-servers", new HashMap<>());
         archProxyTranslation = getBoolean("arch-proxy-translation", false);
         archTranslatedServers = parseTranslatedServers(get("arch-proxy-translation-servers", new LinkedHashMap<>()));
+        eaglerModern = getBoolean("eagler-modern", true);
+        EaglerModern.setEnabled(eaglerModern);
     }
 
     @Override
@@ -147,6 +151,16 @@ public class VelocityViaConfig extends AbstractViaConfig {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether Eaglercraft 1.8/1.12.2 clients that declare {@code eagler_modern} features get them. Off, everyone gets
+     * stock behavior.
+     *
+     * @return true if enabled
+     */
+    public boolean isEaglerModern() {
+        return eaglerModern;
     }
 
     @Override
