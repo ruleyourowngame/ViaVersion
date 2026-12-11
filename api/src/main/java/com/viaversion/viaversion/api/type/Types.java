@@ -80,6 +80,7 @@ import com.viaversion.viaversion.api.type.types.UnsignedShortType;
 import com.viaversion.viaversion.api.type.types.VarIntArrayType;
 import com.viaversion.viaversion.api.type.types.VarIntType;
 import com.viaversion.viaversion.api.type.types.VarLongType;
+import com.viaversion.viaversion.api.type.types.FixedByteArrayType;
 import com.viaversion.viaversion.api.type.types.block.BlockChangeRecordType;
 import com.viaversion.viaversion.api.type.types.block.BlockEntityType1_18;
 import com.viaversion.viaversion.api.type.types.block.BlockEntityType1_20_2;
@@ -94,9 +95,7 @@ import com.viaversion.viaversion.api.type.types.entitydata.EntityDataType1_12;
 import com.viaversion.viaversion.api.type.types.entitydata.EntityDataType1_8;
 import com.viaversion.viaversion.api.type.types.entitydata.EntityDataType1_9;
 import com.viaversion.viaversion.api.type.types.item.HashedItemType1_21_5;
-import com.viaversion.viaversion.api.type.types.item.ItemShortArrayType1_13;
-import com.viaversion.viaversion.api.type.types.item.ItemShortArrayType1_13_2;
-import com.viaversion.viaversion.api.type.types.item.ItemShortArrayType1_8;
+import com.viaversion.viaversion.api.type.types.item.ItemShortArrayType;
 import com.viaversion.viaversion.api.type.types.item.ItemType1_13;
 import com.viaversion.viaversion.api.type.types.item.ItemType1_13_2;
 import com.viaversion.viaversion.api.type.types.item.ItemType1_20_2;
@@ -275,6 +274,7 @@ public final class Types {
     public static final ByteArrayType SIGNATURE_BYTES = new ByteArrayType(256);
     public static final BitSetType ACKNOWLEDGED_BIT_SET = new BitSetType(20);
     public static final ByteArrayType.OptionalByteArrayType OPTIONAL_SIGNATURE_BYTES = new ByteArrayType.OptionalByteArrayType(256);
+    public static final FixedByteArrayType KEY_SIGNATURE_BYTES = new FixedByteArrayType(32); // Login key packet since 26.4
 
     public static final Type<RegistryEntry> REGISTRY_ENTRY = new RegistryEntryType();
     public static final Type<RegistryEntry[]> REGISTRY_ENTRY_ARRAY = new ArrayType<>(REGISTRY_ENTRY);
@@ -302,9 +302,9 @@ public final class Types {
     public static final Type<Item> ITEM1_13 = new ItemType1_13();
     public static final Type<Item> ITEM1_13_2 = new ItemType1_13_2();
     public static final Type<Item> ITEM1_20_2 = new ItemType1_20_2();
-    public static final Type<Item[]> ITEM1_8_SHORT_ARRAY = new ItemShortArrayType1_8();
-    public static final Type<Item[]> ITEM1_13_SHORT_ARRAY = new ItemShortArrayType1_13();
-    public static final Type<Item[]> ITEM1_13_2_SHORT_ARRAY = new ItemShortArrayType1_13_2();
+    public static final Type<Item[]> ITEM1_8_SHORT_ARRAY = new ItemShortArrayType(ITEM1_8);
+    public static final Type<Item[]> ITEM1_13_SHORT_ARRAY = new ItemShortArrayType(ITEM1_13);
+    public static final Type<Item[]> ITEM1_13_2_SHORT_ARRAY = new ItemShortArrayType(ITEM1_13_2);
     public static final Type<Item[]> ITEM1_13_ARRAY = new ArrayType<>(ITEM1_13);
     public static final Type<Item[]> ITEM1_13_2_ARRAY = new ArrayType<>(ITEM1_13_2);
     public static final Type<Item[]> ITEM1_20_2_ARRAY = new ArrayType<>(ITEM1_20_2);

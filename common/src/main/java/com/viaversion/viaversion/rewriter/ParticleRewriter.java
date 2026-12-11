@@ -19,7 +19,9 @@ package com.viaversion.viaversion.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.ParticleMappings;
+import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.Particle;
+import com.viaversion.viaversion.api.minecraft.SoundEvent;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.ClientboundPacketType;
@@ -183,7 +185,7 @@ public class ParticleRewriter<C extends ClientboundPacketType> implements com.vi
             rewriteParticle(wrapper.user(), smallExplosionParticle);
             rewriteParticle(wrapper.user(), largeExplosionParticle);
 
-            soundRewriter.soundHolderHandler().handle(wrapper);
+            soundRewriter.handleSoundHolder(wrapper);
         });
     }
 
@@ -200,7 +202,7 @@ public class ParticleRewriter<C extends ClientboundPacketType> implements com.vi
             }
 
             passthroughParticle(wrapper); // Explosion particle
-            soundRewriter.soundHolderHandler().handle(wrapper);
+            soundRewriter.handleSoundHolder(wrapper);
         });
     }
 
@@ -219,16 +221,39 @@ public class ParticleRewriter<C extends ClientboundPacketType> implements com.vi
             }
 
             passthroughParticle(wrapper); // Explosion particle
-            soundRewriter.soundHolderHandler().handle(wrapper);
+            soundRewriter.handleSoundHolder(wrapper);
 
-            final int blockParticles = wrapper.passthrough(Types.VAR_INT);
-            for (int i = 0; i < blockParticles; i++) {
-                passthroughParticle(wrapper);
-                wrapper.passthrough(Types.FLOAT); // Scaling
-                wrapper.passthrough(Types.FLOAT); // Speed
-                wrapper.passthrough(Types.VAR_INT); // Weight
-            }
+            passthroughExplosionBlockParticles(wrapper);
         });
+    }
+
+    public void registerExplode26_4(final C packetType) {
+        final SoundRewriter<C> soundRewriter = new SoundRewriter<>(protocol);
+        protocol.registerClientbound(packetType, wrapper -> {
+            wrapper.passthrough(Types.DOUBLE); // X
+            wrapper.passthrough(Types.DOUBLE); // Y
+            wrapper.passthrough(Types.DOUBLE); // Z
+            wrapper.passthrough(Types.FLOAT); // Power
+            wrapper.passthrough(Types.INT); // Block count
+
+            if (wrapper.passthrough(Types.BOOLEAN)) {
+                passthroughParticle(wrapper); // Explosion particle
+            }
+            final Holder<SoundEvent> sound = wrapper.read(Types.OPTIONAL_SOUND_EVENT);
+            wrapper.write(Types.OPTIONAL_SOUND_EVENT, sound != null ? soundRewriter.rewriteOptionalSoundEvent(sound) : null); // Explosion sound
+
+            passthroughExplosionBlockParticles(wrapper);
+        });
+    }
+
+    private void passthroughExplosionBlockParticles(final PacketWrapper wrapper) {
+        final int blockParticles = wrapper.passthrough(Types.VAR_INT);
+        for (int i = 0; i < blockParticles; i++) {
+            passthroughParticle(wrapper);
+            wrapper.passthrough(Types.FLOAT); // Scaling
+            wrapper.passthrough(Types.FLOAT); // Speed
+            wrapper.passthrough(Types.VAR_INT); // Weight
+        }
     }
 
     public Particle passthroughParticle(final PacketWrapper wrapper) {

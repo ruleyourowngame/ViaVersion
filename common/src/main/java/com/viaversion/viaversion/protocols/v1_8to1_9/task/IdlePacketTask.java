@@ -19,6 +19,7 @@ package com.viaversion.viaversion.protocols.v1_8to1_9.task;
 
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.protocols.v1_8to1_9.provider.MovementTransmitterProvider;
 import com.viaversion.viaversion.protocols.v1_8to1_9.storage.MovementTracker;
 
@@ -38,6 +39,10 @@ public final class IdlePacketTask implements Runnable {
                 continue;
             }
 
+            if (usesClientTickEnd(connection)) {
+                continue; // Use client_tick_end for 1.21.2+ clients instead
+            }
+
             final MovementTracker tracker = connection.get(MovementTracker.class);
             if (tracker == null) {
                 continue;
@@ -47,5 +52,14 @@ public final class IdlePacketTask implements Runnable {
                 transmitter.sendPlayer(connection, tracker);
             }
         }
+    }
+
+    /**
+     * ArchMC: whether {@code connection}'s idle movement comes from its client_tick_end packets (1.21.2+ clients)
+     * rather than from the idle packet task. Shared with the owner-loop idle checks on MicroServers, which replace
+     * this task's pass, so both skip the same connections.
+     */
+    public static boolean usesClientTickEnd(final UserConnection connection) {
+        return connection.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_21_2);
     }
 }

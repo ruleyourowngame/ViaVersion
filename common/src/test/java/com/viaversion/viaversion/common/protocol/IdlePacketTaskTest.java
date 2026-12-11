@@ -20,6 +20,7 @@ package com.viaversion.viaversion.common.protocol;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.common.PlatformTestBase;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocols.v1_8to1_9.provider.MovementTransmitterProvider;
@@ -74,10 +75,15 @@ class IdlePacketTaskTest extends PlatformTestBase {
     }
 
     private UserConnection dueConnection() {
+        return dueConnection(ProtocolVersion.v1_21);
+    }
+
+    private UserConnection dueConnection(final ProtocolVersion clientVersion) {
         final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
         channels.add(channel);
         final UserConnectionImpl connection = new UserConnectionImpl(channel);
         connection.getProtocolInfo().setUuid(UUID.randomUUID());
+        connection.getProtocolInfo().setProtocolVersion(clientVersion);
         connection.put(new MovementTracker()); // next idle packet at 0: due
         Via.getManager().getConnectionManager().onLoginSuccess(connection);
         return connection;
@@ -91,6 +97,17 @@ class IdlePacketTaskTest extends PlatformTestBase {
 
         assertEquals(1, transmitter.passes);
         assertTrue(transmitter.sent.contains(due));
+    }
+
+    @Test
+    void clientsThatSendTickEndAreLeftToIt() {
+        final UserConnection older = dueConnection(ProtocolVersion.v1_21);
+        dueConnection(ProtocolVersion.v1_21_2);
+        dueConnection(ProtocolVersion.v26_4);
+
+        new IdlePacketTask().run();
+
+        assertEquals(List.of(older), transmitter.sent, "1.21.2+ clients idle through client_tick_end");
     }
 
     @Test

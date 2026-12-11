@@ -149,6 +149,13 @@ public interface ViaVersionConfig extends Config {
     boolean isAutoTeam();
 
     /**
+     * Get the team name used if the {@link isAutoTeam()} option is enabled.
+     *
+     * @return The auto team name.
+     */
+    String getAutoTeamName();
+
+    /**
      * Get the maximum number of packets a client can send per second.
      *
      * @return The number of packets a client can send per second.
@@ -552,6 +559,13 @@ public interface ViaVersionConfig extends Config {
     boolean use1_8HitboxMargin();
 
     /**
+     * If enabled, the glowing/elytra flying entity status bits sent by 1.8 (or older) servers are removed for 1.9+ clients.
+     *
+     * @return true if enabled
+     */
+    boolean validate1_8EntityStatusBits();
+
+    /**
      * If enabled, 1.20.5+ clients on 1.20.4 (or older) servers can't jump with negative jump boost,
      * emulated through the jump strength attribute while hiding the effect.
      *
@@ -566,6 +580,13 @@ public interface ViaVersionConfig extends Config {
      * @return true if enabled
      */
     boolean ignore1_20_5To1_21_4ClickItems();
+
+    /**
+     * If enabled, 26.4+ clients on 26.3 (or older) servers get biome borders zoomed like 26.3 clients did, instead of 4x4x4 blocks.
+     *
+     * @return true if enabled
+     */
+    boolean emulate26_3BiomeZoom();
 
     /**
      * If enabled, ViaVersion will send the native client version to the server on connect via a plugin message.

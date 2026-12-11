@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableList;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
 import com.viaversion.viaversion.api.minecraft.Vector;
+import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.entities.EntityType;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_9;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -30,6 +31,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.protocol.remapper.ValueTransformer;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_8to1_9.Protocol1_8To1_9;
 import com.viaversion.viaversion.protocols.v1_8to1_9.data.EntityDataIndex1_9;
@@ -107,11 +109,20 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
                 map(Types.INT, SpawnPacketRewriter1_9.toNewDouble); // 2 - Y - Needs to be divided by 32
                 map(Types.INT, SpawnPacketRewriter1_9.toNewDouble); // 3 - Z - Needs to be divided by 32
 
-                map(Types.BYTE); // 4 - Pitch
-                map(Types.BYTE); // 5 - Yaw
+                map(Types.BYTE); // 4 - Yaw
+                map(Types.BYTE); // 5 - Pitch
 
                 map(Types.BOOLEAN); // 6 - On Ground
 
+                handler(wrapper -> {
+                    final int entityId = wrapper.get(Types.VAR_INT, 0);
+                    final double x = wrapper.get(Types.DOUBLE, 0);
+                    final double y = wrapper.get(Types.DOUBLE, 1);
+                    final double z = wrapper.get(Types.DOUBLE, 2);
+
+                    final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
+                    tracker.setBossPosition(entityId, new Vector3d(x, y, z));
+                });
                 handler(wrapper -> {
                     int entityID = wrapper.get(Types.VAR_INT, 0);
                     if (Via.getConfig().isHologramPatch()) {
@@ -122,6 +133,37 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
                             wrapper.set(Types.DOUBLE, 1, newValue);
                         }
                     }
+                });
+
+                handler(wrapper -> {
+                    // 1.9-1.14.4 clients interpolate living entities over 0 steps (1.8: 3) if the teleport target is
+                    // within 1/32 of a block (1/64 vertically) of their current position, so the rotation is never applied.
+                    // Follow up with a rotation-only move packet, which always interpolates towards the teleported position.
+                    if (wrapper.user().getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_15)) {
+                        return;
+                    }
+
+                    int entityId = wrapper.get(Types.VAR_INT, 0);
+                    EntityType type = wrapper.user().getEntityTracker(protocol).entityType(entityId);
+                    if (type == null || !type.isOrHasParent(EntityTypes1_9.EntityType.LIVING_ENTITY_BASE)) {
+                        return;
+                    }
+
+                    // Read before sending, as sending passes this wrapper through the remaining protocols
+                    byte yaw = wrapper.get(Types.BYTE, 0);
+                    byte pitch = wrapper.get(Types.BYTE, 1);
+                    boolean onGround = wrapper.get(Types.BOOLEAN, 0);
+
+                    // The teleport has to arrive first, its 0 steps would otherwise reset the rotation's interpolation
+                    wrapper.send(Protocol1_8To1_9.class);
+                    wrapper.cancel();
+
+                    PacketWrapper rotation = wrapper.create(ClientboundPackets1_9.MOVE_ENTITY_ROT);
+                    rotation.write(Types.VAR_INT, entityId);
+                    rotation.write(Types.BYTE, yaw);
+                    rotation.write(Types.BYTE, pitch);
+                    rotation.write(Types.BOOLEAN, onGround);
+                    rotation.send(Protocol1_8To1_9.class);
                 });
 
 
@@ -140,6 +182,7 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
                 map(Types.BYTE); // 5 - Pitch
 
                 map(Types.BOOLEAN); // 6 - On Ground
+                handler(wrapper -> moveBoss(wrapper, protocol));
             }
         });
         protocol.registerClientbound(ClientboundPackets1_8.MOVE_ENTITY_POS, new PacketHandlers() {
@@ -152,6 +195,7 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
                 map(Types.BYTE, toNewShort); // 3 - Z
 
                 map(Types.BOOLEAN); // 4 - On Ground
+                handler(wrapper -> moveBoss(wrapper, protocol));
             }
         });
         protocol.registerClientbound(ClientboundPackets1_8.SET_EQUIPPED_ITEM, new PacketHandlers() {
@@ -379,6 +423,17 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
         });
     }
 
+    private static void moveBoss(PacketWrapper wrapper, Protocol1_8To1_9 protocol) {
+        // Deltas were already converted to 1.9 units (1/4096 of a block)
+        final int entityId = wrapper.get(Types.VAR_INT, 0);
+        final double deltaX = wrapper.get(Types.SHORT, 0) / 4096D;
+        final double deltaY = wrapper.get(Types.SHORT, 1) / 4096D;
+        final double deltaZ = wrapper.get(Types.SHORT, 2) / 4096D;
+
+        final EntityTracker1_9 tracker = wrapper.user().getEntityTracker(protocol);
+        tracker.moveBoss(entityId, deltaX, deltaY, deltaZ);
+    }
+
     @Override
     protected void registerRewrites() {
         filter().handler(this::handleEntityData);
@@ -411,7 +466,7 @@ public class EntityPacketRewriter1_9 extends EntityRewriter<ClientboundPackets1_
                 if (dataIndex.getOldType() == EntityDataTypes1_8.INT) {
                     data.setValue(((Integer) value).byteValue());
                 }
-                if (dataIndex == EntityDataIndex1_9.ENTITY_STATUS) {
+                if (dataIndex == EntityDataIndex1_9.ENTITY_STATUS && Via.getConfig().validate1_8EntityStatusBits()) {
                     // 1.8 clients ignore bits 6 and 7, but 1.9+ clients render them as glowing/elytra flying
                     data.setValue((byte) ((Byte) value & ~0xC0));
                 }

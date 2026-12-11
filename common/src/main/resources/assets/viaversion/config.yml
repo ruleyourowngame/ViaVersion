@@ -231,6 +231,9 @@ emulate-negative-jump-boost: true
 # Even with this option enabled, it's recommended to instead block the full range of clients instead.
 ignore-1_20_5-1_21_4-click-items: true
 #
+# If enabled, 26.4+ clients on 26.3 or older servers get the same smooth biome borders as 26.3 clients instead of blocky 4x4x4 borders, at the cost of more processing per chunk.
+emulate-26_3-biome-zoom: false
+#
 #----------------------------------------------------------#
 #             1.9+ CLIENTS ON 1.8 SERVERS OPTIONS          #
 #----------------------------------------------------------#
@@ -240,6 +243,8 @@ ignore-1_20_5-1_21_4-click-items: true
 prevent-collision: true
 # If the above is true, should we automatically team players until you do?
 auto-team: true
+# If the above is true, what should the team name be?
+auto-team-name: viaversion
 # When enabled, 1.9+ will be able to block by using shields
 shield-blocking: true
 # If this setting is active, the main hand is used instead of the off-hand to trigger the blocking of the player.
@@ -276,3 +281,5 @@ left-handed-handling: true
 cancel-block-sounds: true
 # If enabled, 1.21.11+ clients on 1.8 servers will get wider entity hitboxes when attacking with items
 use-1_8-hitbox-margin: true
+# Removes the glowing/elytra flying entity status bits sent by 1.8 servers, which are ignored by 1.8 clients but rendered by 1.9+ clients
+validate-1_8-entity-status-bits: true

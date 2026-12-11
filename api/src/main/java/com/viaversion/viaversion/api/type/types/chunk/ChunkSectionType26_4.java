@@ -20,29 +20,17 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-package com.viaversion.viaversion.api.type.types.item;
+package com.viaversion.viaversion.api.type.types.chunk;
 
-import com.viaversion.viaversion.api.minecraft.item.Item;
-import com.viaversion.viaversion.api.type.Types;
-import io.netty.buffer.ByteBuf;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 
-public class ItemShortArrayType1_8 extends BaseItemArrayType {
+// Biomes are no longer stored in 4x4x4 cells, but per block, with up to 8 bits for local palettes
+public final class ChunkSectionType26_4 extends ChunkSectionType26_1 {
 
-    @Override
-    public Item[] read(ByteBuf buffer) {
-        int amount = Types.SHORT.readPrimitive(buffer);
-        Item[] array = new Item[amount];
-        for (int i = 0; i < amount; i++) {
-            array[i] = Types.ITEM1_8.read(buffer);
-        }
-        return array;
-    }
-
-    @Override
-    public void write(ByteBuf buffer, Item[] object) {
-        Types.SHORT.writePrimitive(buffer, (short) object.length);
-        for (Item o : object) {
-            Types.ITEM1_8.write(buffer, o);
-        }
+    public ChunkSectionType26_4(final int globalPaletteBlockBits, final int globalPaletteBiomeBits) {
+        super(
+            new PaletteType1_21_5(PaletteType.BLOCKS, globalPaletteBlockBits),
+            ChunkBiomesType26_4.biomePaletteType(globalPaletteBiomeBits)
+        );
     }
 }
