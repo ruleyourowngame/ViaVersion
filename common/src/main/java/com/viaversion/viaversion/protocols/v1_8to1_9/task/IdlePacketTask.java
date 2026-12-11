@@ -39,7 +39,7 @@ public final class IdlePacketTask implements Runnable {
                 continue;
             }
 
-            if (connection.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_21_2)) {
+            if (usesClientTickEnd(connection)) {
                 continue; // Use client_tick_end for 1.21.2+ clients instead
             }
 
@@ -52,5 +52,14 @@ public final class IdlePacketTask implements Runnable {
                 transmitter.sendPlayer(connection, tracker);
             }
         }
+    }
+
+    /**
+     * ArchMC: whether {@code connection}'s idle movement comes from its client_tick_end packets (1.21.2+ clients)
+     * rather than from the idle packet task. Shared with the owner-loop idle checks on MicroServers, which replace
+     * this task's pass, so both skip the same connections.
+     */
+    public static boolean usesClientTickEnd(final UserConnection connection) {
+        return connection.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_21_2);
     }
 }

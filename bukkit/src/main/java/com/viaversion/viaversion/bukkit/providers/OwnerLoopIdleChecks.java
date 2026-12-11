@@ -19,6 +19,7 @@ package com.viaversion.viaversion.bukkit.providers;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.protocols.v1_8to1_9.storage.MovementTracker;
+import com.viaversion.viaversion.protocols.v1_8to1_9.task.IdlePacketTask;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -156,7 +157,7 @@ final class OwnerLoopIdleChecks {
      * packet task skips. The same conditions as the task's.
      */
     static @Nullable MovementTracker dueTracker(final @Nullable UserConnection connection, final long now) {
-        if (connection == null || !connection.isActive()) {
+        if (connection == null || !connection.isActive() || IdlePacketTask.usesClientTickEnd(connection)) {
             return null;
         }
         final MovementTracker tracker = connection.get(MovementTracker.class);

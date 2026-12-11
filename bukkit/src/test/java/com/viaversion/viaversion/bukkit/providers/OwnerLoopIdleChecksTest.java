@@ -17,6 +17,7 @@
  */
 package com.viaversion.viaversion.bukkit.providers;
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocols.v1_8to1_9.storage.MovementTracker;
 import java.util.ArrayList;
@@ -220,6 +221,7 @@ class OwnerLoopIdleChecksTest {
     @Test
     void aDueTrackerIsOneTheIdlePacketTaskWouldTick() {
         final UserConnectionImpl connection = new UserConnectionImpl(null, false);
+        connection.getProtocolInfo().setProtocolVersion(ProtocolVersion.v1_21);
         assertNull(OwnerLoopIdleChecks.dueTracker(null, 0), "no connection: not a Via player");
         assertNull(OwnerLoopIdleChecks.dueTracker(connection, 0), "no tracker: not a 1.9+ client");
 
@@ -233,5 +235,18 @@ class OwnerLoopIdleChecksTest {
 
         connection.setActive(false);
         assertNull(OwnerLoopIdleChecks.dueTracker(connection, next), "disconnected");
+    }
+
+    @Test
+    void clientsThatSendTickEndAreNeverDue() {
+        // The idle packet task skips them (their client_tick_end drives idle movement); the owner loops must too,
+        // or a 1.21.2+ player on a 1.8 MicroServers server is ticked twice.
+        for (final ProtocolVersion version : new ProtocolVersion[]{ProtocolVersion.v1_21_2, ProtocolVersion.v26_3, ProtocolVersion.v26_4}) {
+            final UserConnectionImpl connection = new UserConnectionImpl(null, false);
+            connection.getProtocolInfo().setProtocolVersion(version);
+            final MovementTracker tracker = new MovementTracker();
+            connection.put(tracker);
+            assertNull(OwnerLoopIdleChecks.dueTracker(connection, tracker.getNextIdlePacket() + 1), version.getName());
+        }
     }
 }
