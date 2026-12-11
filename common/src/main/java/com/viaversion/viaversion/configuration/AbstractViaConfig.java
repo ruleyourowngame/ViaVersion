@@ -67,6 +67,7 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     private int pistonReplacementId;
     private boolean chunkBorderFix;
     private boolean autoTeam;
+    private String autoTeamName;
     private BlockedProtocolVersions blockedProtocolVersions;
     private String blockedDisconnectMessage;
     private boolean logBlockedJoins;
@@ -103,8 +104,10 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     private boolean cancelSwingInInventory;
     private int maxErrorLength;
     private boolean use1_8HitboxMargin;
+    private boolean validate1_8EntityStatusBits;
     private boolean emulateNegativeJumpBoost;
     private boolean ignore1_20_5To1_21_4ClickItems;
+    private boolean emulate26_3BiomeZoom;
     private boolean sendPlayerDetails;
     private ForwardedClientVersion.Mode archForwardedClientVersion;
     private boolean sendServerDetails;
@@ -148,6 +151,7 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
         pistonReplacementId = getInt("replacement-piston-id", 0);
         chunkBorderFix = getBoolean("chunk-border-fix", false);
         autoTeam = getBoolean("auto-team", true);
+        autoTeamName = getString("auto-team-name", "viaversion");
         blockedProtocolVersions = loadBlockedProtocolVersions();
         blockedDisconnectMessage = getString("block-disconnect-msg", "You are using an unsupported Minecraft version!");
         reloadDisconnectMessage = getString("reload-disconnect-msg", "Server reload, please rejoin!");
@@ -183,8 +187,10 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
         fix1_21PlacementRotation = getBoolean("fix-1_21-placement-rotation", true);
         cancelSwingInInventory = getBoolean("cancel-swing-in-inventory", true);
         use1_8HitboxMargin = getBoolean("use-1_8-hitbox-margin", true);
+        validate1_8EntityStatusBits = getBoolean("validate-1_8-entity-status-bits", true);
         emulateNegativeJumpBoost = getBoolean("emulate-negative-jump-boost", true);
         ignore1_20_5To1_21_4ClickItems = getBoolean("ignore-1_20_5-1_21_4-click-items", true);
+        emulate26_3BiomeZoom = getBoolean("emulate-26_3-biome-zoom", false);
         sendPlayerDetails = getBoolean("send-player-details", true);
         archForwardedClientVersion = ForwardedClientVersion.Mode.parse(getString("arch-forwarded-client-version", "off"));
         sendServerDetails = getBoolean("send-server-details", true);
@@ -457,6 +463,11 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     }
 
     @Override
+    public String getAutoTeamName() {
+        return autoTeamName;
+    }
+
+    @Override
     public boolean shouldRegisterUserConnectionOnJoin() {
         return false;
     }
@@ -674,6 +685,11 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     }
 
     @Override
+    public boolean validate1_8EntityStatusBits() {
+        return validate1_8EntityStatusBits;
+    }
+
+    @Override
     public boolean emulateNegativeJumpBoost() {
         return emulateNegativeJumpBoost;
     }
@@ -681,6 +697,11 @@ public class AbstractViaConfig extends Config implements ViaVersionConfig {
     @Override
     public boolean ignore1_20_5To1_21_4ClickItems() {
         return ignore1_20_5To1_21_4ClickItems;
+    }
+
+    @Override
+    public boolean emulate26_3BiomeZoom() {
+        return emulate26_3BiomeZoom;
     }
 
     @Override

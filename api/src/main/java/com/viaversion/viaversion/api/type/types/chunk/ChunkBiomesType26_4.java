@@ -20,29 +20,20 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-package com.viaversion.viaversion.api.type.types.item;
+package com.viaversion.viaversion.api.type.types.chunk;
 
-import com.viaversion.viaversion.api.minecraft.item.Item;
-import com.viaversion.viaversion.api.type.Types;
-import io.netty.buffer.ByteBuf;
+import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 
-public class ItemShortArrayType1_13_2 extends BaseItemArrayType {
+public class ChunkBiomesType26_4 extends ChunkBiomesType1_19_4 {
 
-    @Override
-    public Item[] read(ByteBuf buffer) {
-        int amount = Types.SHORT.readPrimitive(buffer);
-        Item[] array = new Item[amount];
-        for (int i = 0; i < amount; i++) {
-            array[i] = Types.ITEM1_13_2.read(buffer);
-        }
-        return array;
+    public static final int HIGHEST_BIOME_BITS_PER_VALUE = 8;
+
+    public ChunkBiomesType26_4(final int ySectionCount, final int globalPaletteBiomeBits) {
+        super(ySectionCount, biomePaletteType(globalPaletteBiomeBits));
     }
 
-    @Override
-    public void write(ByteBuf buffer, Item[] object) {
-        Types.SHORT.writePrimitive(buffer, (short) object.length);
-        for (Item o : object) {
-            Types.ITEM1_13_2.write(buffer, o);
-        }
+    static PaletteType1_21_5 biomePaletteType(final int globalPaletteBiomeBits) {
+        return new PaletteType1_21_5(PaletteType.BIOMES, globalPaletteBiomeBits, ChunkSection.SIZE, HIGHEST_BIOME_BITS_PER_VALUE);
     }
 }

@@ -17,6 +17,8 @@
  */
 package com.viaversion.viaversion.rewriter;
 
+import com.viaversion.viaversion.api.data.FullMappings;
+import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.data.Mappings;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.SoundEvent;
@@ -25,6 +27,7 @@ import com.viaversion.viaversion.api.protocol.packet.ClientboundPacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 public class SoundRewriter<C extends ClientboundPacketType> {
     protected final Protocol<C, ?, ?, ?> protocol;
@@ -39,7 +42,7 @@ public class SoundRewriter<C extends ClientboundPacketType> {
         }
         protocol.registerClientbound(packetType, wrapper -> {
             wrapper.passthrough(Types.VAR_INT); // Sound id
-            getSoundHandler().handle(wrapper);
+            handleSound(wrapper);
         });
     }
 
@@ -49,7 +52,7 @@ public class SoundRewriter<C extends ClientboundPacketType> {
         }
         protocol.registerClientbound(packetType, wrapper -> {
             wrapper.passthrough(Types.STRING); // Sound identifier
-            getNamedSoundHandler().handle(wrapper);
+            handleNamedSound(wrapper);
         });
     }
 
@@ -82,19 +85,21 @@ public class SoundRewriter<C extends ClientboundPacketType> {
     }
 
     public PacketHandler getNamedSoundHandler() {
-        return wrapper -> {
-            final String soundId = wrapper.get(Types.STRING, 0);
-            final String mappedId = protocol.getMappingData().getFullSoundMappings().mappedIdentifier(soundId);
-            if (mappedId == null) {
-                return;
-            }
+        return this::handleNamedSound;
+    }
 
-            if (!mappedId.isEmpty()) {
-                wrapper.set(Types.STRING, 0, mappedId);
-            } else {
-                wrapper.cancel();
-            }
-        };
+    public void handleNamedSound(final PacketWrapper wrapper) {
+        final String soundId = wrapper.get(Types.STRING, 0);
+        final String mappedId = protocol.getMappingData().getFullSoundMappings().mappedIdentifier(soundId);
+        if (mappedId == null) {
+            return;
+        }
+
+        if (!mappedId.isEmpty()) {
+            wrapper.set(Types.STRING, 0, mappedId);
+        } else {
+            wrapper.cancel();
+        }
     }
 
     public void registerSound1_19_3(C packetType) {
@@ -104,26 +109,58 @@ public class SoundRewriter<C extends ClientboundPacketType> {
     }
 
     public PacketHandler soundHolderHandler() {
-        return wrapper -> {
-            Holder<SoundEvent> soundEventHolder = wrapper.read(Types.SOUND_EVENT);
-            if (soundEventHolder.isDirect()) {
-                // Is followed by the resource loation
-                wrapper.write(Types.SOUND_EVENT, rewriteSoundEvent(wrapper, soundEventHolder));
-                return;
+        return this::handleSoundHolder;
+    }
+
+    public void handleSoundHolder(final PacketWrapper wrapper) {
+        Holder<SoundEvent> soundEventHolder = wrapper.read(Types.SOUND_EVENT);
+        if (soundEventHolder.isDirect()) {
+            // Is followed by the resource loation
+            wrapper.write(Types.SOUND_EVENT, rewriteSoundEvent(wrapper, soundEventHolder));
+            return;
+        }
+
+        final int mappedId = protocol.getMappingData().getSoundMappings().getNewId(soundEventHolder.id());
+        if (mappedId == -1) {
+            wrapper.cancel();
+            return;
+        }
+
+        if (mappedId != soundEventHolder.id()) {
+            soundEventHolder = Holder.of(mappedId);
+        }
+
+        wrapper.write(Types.SOUND_EVENT, soundEventHolder);
+    }
+
+    /**
+     * Returns the mapped sound holder, or null if the sound has been removed in the mapped version.
+     *
+     * @param soundEventHolder sound event holder
+     * @return mapped sound event holder, or null if removed
+     */
+    public @Nullable Holder<SoundEvent> rewriteOptionalSoundEvent(final Holder<SoundEvent> soundEventHolder) {
+        final MappingData mappingData = protocol.getMappingData();
+        if (mappingData == null || mappingData.getSoundMappings() == null) {
+            return soundEventHolder;
+        }
+
+        if (soundEventHolder.isDirect()) {
+            final FullMappings soundMappings = mappingData.getFullSoundMappings();
+            final SoundEvent soundEvent = soundEventHolder.value();
+            if (soundMappings == null || soundMappings.id(soundEvent.identifier()) == -1) {
+                return soundEventHolder; // Custom sound
             }
 
-            final int mappedId = protocol.getMappingData().getSoundMappings().getNewId(soundEventHolder.id());
-            if (mappedId == -1) {
-                wrapper.cancel();
-                return;
-            }
+            final String mappedIdentifier = soundMappings.mappedIdentifier(soundEvent.identifier());
+            return mappedIdentifier != null ? Holder.of(soundEvent.withIdentifier(mappedIdentifier)) : null;
+        }
 
-            if (mappedId != soundEventHolder.id()) {
-                soundEventHolder = Holder.of(mappedId);
-            }
-
-            wrapper.write(Types.SOUND_EVENT, soundEventHolder);
-        };
+        final int mappedId = mappingData.getSoundMappings().getNewId(soundEventHolder.id());
+        if (mappedId == -1) {
+            return null;
+        }
+        return mappedId != soundEventHolder.id() ? Holder.of(mappedId) : soundEventHolder;
     }
 
     public Holder<SoundEvent> rewriteSoundEvent(final PacketWrapper wrapper, final Holder<SoundEvent> soundEventHolder) {
@@ -139,14 +176,16 @@ public class SoundRewriter<C extends ClientboundPacketType> {
     }
 
     public PacketHandler getSoundHandler() {
-        return wrapper -> {
-            int soundId = wrapper.get(Types.VAR_INT, 0);
-            int mappedId = protocol.getMappingData().getSoundMappings().getNewId(soundId);
-            if (mappedId == -1) {
-                wrapper.cancel();
-            } else if (soundId != mappedId) {
-                wrapper.set(Types.VAR_INT, 0, mappedId);
-            }
-        };
+        return this::handleSound;
+    }
+
+    public void handleSound(final PacketWrapper wrapper) {
+        final int soundId = wrapper.get(Types.VAR_INT, 0);
+        final int mappedId = protocol.getMappingData().getSoundMappings().getNewId(soundId);
+        if (mappedId == -1) {
+            wrapper.cancel();
+        } else if (soundId != mappedId) {
+            wrapper.set(Types.VAR_INT, 0, mappedId);
+        }
     }
 }

@@ -229,7 +229,7 @@ public class PacketWrapperImpl implements PacketWrapper {
         // Copy previous objects
         appendUnreadValues();
         // If the buffer has readable bytes, copy them.
-        if (inputBuffer.isReadable()) {
+        if (inputBuffer != null && inputBuffer.isReadable()) {
             passthrough(Types.REMAINING_BYTES);
         }
     }

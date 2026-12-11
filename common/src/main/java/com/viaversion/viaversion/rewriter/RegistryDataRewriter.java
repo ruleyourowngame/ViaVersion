@@ -394,7 +394,7 @@ public class RegistryDataRewriter implements com.viaversion.viaversion.api.rewri
 
             final StringTag ingredientTag = ((CompoundTag) entry.tag()).getStringTag("ingredient");
             if (ingredientTag == null) {
-                return;
+                continue;
             }
 
             updateItem(ingredientTag);
@@ -563,7 +563,7 @@ public class RegistryDataRewriter implements com.viaversion.viaversion.api.rewri
             updateType(term, "block", protocol.getMappingData().getFullBlockMappings());
         } else if (Key.equals(condition, "match_block")) {
             // Replace with a dummy value...
-            replaceWithDummyCondition(term);
+            replaceWithDummyAllOf(term, "terms");
         } else {
             final ListTag<CompoundTag> terms = term.getListTag("terms", CompoundTag.class);
             if (terms != null) {
@@ -602,7 +602,7 @@ public class RegistryDataRewriter implements com.viaversion.viaversion.api.rewri
 
         effect = Key.stripMinecraftNamespace(effect);
         if (enchantmentEffectsToRemove.contains(effect)) {
-            replaceWithDummyCondition(effectTag);
+            replaceWithDummyAllOf(effectTag, "effects");
             return;
         }
 
@@ -735,11 +735,11 @@ public class RegistryDataRewriter implements com.viaversion.viaversion.api.rewri
         return false;
     }
 
-    private void replaceWithDummyCondition(final CompoundTag tag) {
-        // Replace with an empty all_of effect as a no-op
+    private void replaceWithDummyAllOf(final CompoundTag tag, final String listKey) {
+        // Replace with an empty all_of as a no-op
         tag.clear();
         tag.putString("type", "minecraft:all_of");
-        tag.put("effects", new ListTag<>(CompoundTag.class));
+        tag.put(listKey, new ListTag<>(CompoundTag.class));
     }
 
     protected void updateType(final CompoundTag tag, final String key, final FullMappings mappings) {
@@ -791,7 +791,8 @@ public class RegistryDataRewriter implements com.viaversion.viaversion.api.rewri
         final RegistryEntry[] entries = new RegistryEntry[tag.size()];
         int index = 0;
         for (final Map.Entry<String, Tag> entry : tag.entrySet()) {
-            entries[index++] = new RegistryEntry(entry.getKey(), entry.getValue());
+            // Copy, as the tag is usually shared mapping data and may be modified by later protocols
+            entries[index++] = new RegistryEntry(entry.getKey(), entry.getValue().copy());
         }
         return entries;
     }
